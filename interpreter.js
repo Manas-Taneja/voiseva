@@ -219,12 +219,12 @@ function interpretTranscript(raw, { field, locale = "hi-IN", state, confirming =
     const target = Object.keys(fieldTerms).find(key => matching(fieldTerms[key]));
     if (target) return result("edit", { field: target });
   }
-  const negative = ["no", "nope", "nahi", "nahin", "nai", "na", "galat hai", "wrong", "नहीं", "नही", "ना", "गलत है", "இல்லை", "না", "లేదు", "नको", "ഇല്ല"];
-  const positive = ["yes", "haan", "han", "ha", "haa", "hawa", "sahi", "theek hai", "thik hai", "okay", "ok", "correct", "हाँ", "हां", "सही", "ठीक है", "சரி", "ஆம்", "aamanga", "হ্যাঁ", "ঠিক আছে", "అవును", "हो", "അതെ"];
+  const negative = ["no", "nope", "nahi", "nahin", "nai", "na", "galat hai", "wrong", "नहीं", "नही", "ना", "गलत है", "இல்லை", "না", "లేదు", "नको", "ഇല്ല", "नहीं जी", "नही जी", "जी नहीं", "न", "नो", "गलत", "galat", "nahi ji"];
+  const positive = ["yes", "haan", "han", "ha", "haa", "hawa", "sahi", "theek hai", "thik hai", "okay", "ok", "correct", "हाँ", "हां", "सही", "ठीक है", "சரி", "ஆம்", "aamanga", "হ্যাঁ", "ঠিক আছে", "అవును", "हो", "അതെ", "हा", "हाँ जी", "हां जी", "हा जी", "जी", "जी हाँ", "जी हां", "जी हा", "हाँ हाँ", "हां हां", "ठीक", "सही है", "बिल्कुल", "ओके", "यस", "ha ji", "haan ji", "ji haan", "ji", "bilkul"];
   const isReply = terms => terms.some(term => text === normalize(term) || text.startsWith(normalize(term) + " "));
   if (isReply(negative)) return result("no");
   if (field === "review") {
-    const consent = ["yes", "yes please", "haan", "haan ji", "han", "ha", "haa", "hawa", "हाँ", "हाँ जी", "हां", "ஆம்", "சரி", "হ্যাঁ", "অবশ্যই", "అవును", "हो", "അതെ"];
+    const consent = ["yes", "yes please", "haan", "haan ji", "han", "ha", "haa", "hawa", "हाँ", "हाँ जी", "हां", "ஆம்", "சரி", "হ্যাঁ", "অবশ্যই", "అవును", "हो", "അതെ", "हा", "हा जी", "जी हाँ", "जी हां", "जी", "हाँ हाँ", "ओके", "यस", "बिल्कुल", "ji haan", "bilkul"];
     return result(consent.includes(text) ? "yes" : "unknown", { query: text });
   }
   if (isReply(positive) && (!field || confirming)) return result("yes");
