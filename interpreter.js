@@ -44,13 +44,13 @@ const fieldNames = {
   otp: "OTP", date: "Appointment date", slot: "Time slot",
 };
 const fieldTerms = {
-  state: ["state", "shehar", "city", "शहर"], hospital: ["hospital", "aspataal", "अस्पताल"],
-  department: ["department", "vibhag", "विभाग", "துறை", "বিভাগ"],
+  state: ["state", "shehar", "city", "शहर"], hospital: ["hospital", "aspataal", "अस्पताल", "हॉस्पिटल", "हस्पताल"],
+  department: ["department", "vibhag", "विभाग", "डिपार्टमेंट", "डॉक्टर", "துறை", "বিভাগ"],
   name: ["patient name", "name", "naam", "nam", "नाम", "பெயர்", "নাম"],
-  age: ["age", "umar", "umr", "उम्र", "வயது", "বয়স"],
-  gender: ["gender", "ling", "लिंग"], mobile: ["mobile", "phone", "मोबाइल", "फोन"],
+  age: ["age", "umar", "umr", "उम्र", "उमर", "एज", "வயது", "বয়স"],
+  gender: ["gender", "ling", "लिंग", "जेंडर"], mobile: ["mobile", "phone", "मोबाइल", "फोन", "नंबर"],
   aadhaar: ["aadhaar", "aadhar", "आधार"], otp: ["otp", "ओटीपी"],
-  date: ["date", "tareekh", "tarikh", "तारीख"], slot: ["slot", "time", "samay", "समय"],
+  date: ["date", "tareekh", "tarikh", "तारीख", "तारीख़", "डेट", "दिन"], slot: ["slot", "time", "samay", "समय", "टाइम", "स्लॉट"],
 };
 
 const digitWords = [
@@ -260,6 +260,48 @@ function parseFixedDigits(text, size) {
   return digits;
 }
 
+
+const nameFillers = new Set(("अरे हम्म हम्मम हाँ हां हा जी भैया भइया अच्छा वो तो बस सिर्फ इतना ही यही है हैं बा था थी हवे मेरे मेरी मेरा हमार हमरा " +
+  "पिताजी पापा मम्मी माँ मां बेटा बेटी बच्चे बच्चा लड़का लड़की पति पत्नी का की के को नहीं नही गलत ग़लत सही दोबारा बोलता बोलती हूँ हूं " +
+  "उनका उनकी उसका उसकी जानती जानते ए मरीज मरीज़ पेशेंट patient name naam nam is hai ji haan arre bas sirf ka ki ke mera meri the mr mrs श्री श्रीमती").split(" "));
+function extractName(raw) {
+  let tokens = String(raw).normalize("NFC").replace(/[.,!?।"“”']/gu, " ").split(/\s+/u).filter(Boolean);
+  if (tokens.some(t => /\d/u.test(t))) tokens = tokens.filter(t => !/\d/u.test(t));
+  const isName = t => ["नाम", "naam", "name", "nam", "நாமம்", "பெயர்", "নাম"].includes(t.toLowerCase());
+  // After a correction ("नहीं नहीं ..."), only the last part counts.
+  const lastNeg = tokens.map(t => ["नहीं", "नही", "गलत", "ग़लत", "nahi", "no"].includes(t.toLowerCase())).lastIndexOf(true);
+  if (lastNeg >= 0 && lastNeg < tokens.length - 1) tokens = tokens.slice(lastNeg + 1);
+  const stop = new Set(["है", "हैं", "बा", "था", "थी", "मेरी", "मेरे", "मेरा", "प्लीज", "please", "और", "उम्र", "साल", "जी", "hai", "se", "से", "के", "का", "की"]);
+  const firstName = tokens.findIndex(isName);
+  if (firstName >= 0) {
+    const span = [];
+    for (const t of tokens.slice(firstName + 1)) { if (stop.has(t.toLowerCase())) { if (span.length) break; continue; } if (nameFillers.has(t.toLowerCase())) continue; span.push(t); if (span.length === 4) break; }
+    if (span.length && span.length <= 4 && tokens.length > 6) tokens = span;
+  }
+  const at = tokens.map(isName).lastIndexOf(true);
+  if (at >= 0) {
+    const after = tokens.slice(at + 1).filter(t => !nameFillers.has(t.toLowerCase()));
+    const before = tokens.slice(0, at).filter(t => !nameFillers.has(t.toLowerCase()));
+    tokens = before.length && after.length < before.length ? before : (after.length ? after : before);
+  } else {
+    tokens = tokens.filter(t => !nameFillers.has(t.toLowerCase()));
+  }
+  // Collapse repetitions: "रामेश्वर यादव रामेश्वर यादव" -> "रामेश्वर यादव".
+  for (let size = 1; size <= tokens.length / 2; size++) {
+    const unit = tokens.slice(0, size).join(" ");
+    if (tokens.length % size === 0 && Array.from({ length: tokens.length / size }, (_, i) => tokens.slice(i * size, i * size + size).join(" ")).every(u => u === unit)) {
+      tokens = tokens.slice(0, size); break;
+    }
+  }
+  if (tokens.length > 2 && tokens.length % 2 === 0) {
+    const half = tokens.length / 2;
+    if (tokens.slice(0, half).join(" ") === tokens.slice(half).join(" ")) tokens = tokens.slice(0, half);
+  }
+  if (!tokens.length || tokens.length > 5) return "";
+  const name = tokens.join(" ");
+  return /^[\p{L}\p{M}][\p{L}\p{M}\s.'’\-]{0,78}$/u.test(name) ? name : "";
+}
+
 // Replace window.voisevaInterpreter to plug in another transcript interpreter.
 function interpretTranscript(raw, { field, locale = "hi-IN", state, confirming = false } = {}) {
   const text = normalize(raw);
@@ -277,7 +319,7 @@ function interpretTranscript(raw, { field, locale = "hi-IN", state, confirming =
     if (digits.length === 1) return result("digit", { position: correction ? Number(correction[1]) - 1 : position, value: digits });
   }
 
-  if (matching(["change", "edit", "badlo", "badal do", "galat hai", "wrong", "बदलो", "बदल दो", "गलत है", "மாற்று", "বদলাও"])) {
+  if (field === "chooseEdit" || matching(["change", "edit", "badlo", "badal do", "badalna", "badalni", "galat hai", "wrong", "बदलो", "बदल दो", "बदलना", "बदलनी", "बदल दीं", "बदल दीजिए", "बदलिए", "चेंज", "गलत है", "மாற்று", "বদলাও"])) {
     const target = Object.keys(fieldTerms).find(key => matching(fieldTerms[key]));
     if (target) return result("edit", { field: target });
   }
@@ -285,11 +327,15 @@ function interpretTranscript(raw, { field, locale = "hi-IN", state, confirming =
   const positive = ["yes", "haan", "han", "ha", "haa", "hawa", "sahi", "theek hai", "thik hai", "okay", "ok", "correct", "हाँ", "हां", "सही", "ठीक है", "சரி", "ஆம்", "aamanga", "হ্যাঁ", "ঠিক আছে", "అవును", "हो", "അതെ", "हा", "हाँ जी", "हां जी", "हा जी", "जी", "जी हाँ", "जी हां", "जी हा", "हाँ हाँ", "हां हां", "ठीक", "सही है", "बिल्कुल", "ओके", "यस", "ha ji", "haan ji", "ji haan", "ji", "bilkul"];
   const isReply = terms => terms.some(term => text === normalize(term) || text.startsWith(normalize(term) + " "));
   const tokens = text.split(" ");
-  const negWords = new Set(["नहीं", "नही", "नई", "गलत", "ग़लत", "रॉन्ग", "रोंग", "wrong", "no", "nope", "nahi", "nahin", "galat", "नो", "मत", "नाही", "गलती", "नहिं", "नहीँ"]);
-  const posWords = new Set(["हाँ", "हां", "हा", "हाँजी", "जी", "सही", "ठीक", "ओके", "ओक", "बिल्कुल", "बिलकुल", "करेक्ट", "कॉरेक्ट", "यस", "haan", "han", "ha", "haa", "ji", "sahi", "theek", "thik", "ok", "okay", "yes", "correct", "bilkul", "हम्म", "चलेगा", "हो", "येस", "राइट", "right"]);
+  const negWords = new Set(["नहीं", "नही", "नई", "गलत", "ग़लत", "रॉन्ग", "रोंग", "wrong", "no", "nope", "nahi", "nahin", "galat", "नो", "नाही", "गलती", "नहिं", "नहीँ"]);
+  const posWords = new Set(["हाँ", "हां", "हा", "हाँजी", "जी", "सही", "ठीक", "ओके", "ओक", "बिल्कुल", "बिलकुल", "करेक्ट", "कॉरेक्ट", "यस", "haan", "han", "ha", "haa", "ji", "sahi", "theek", "thik", "ok", "okay", "yes", "correct", "bilkul", "हम्म", "चलेगा", "हो", "येस", "राइट", "right", "हँ", "हं", "हअ", "हाँ बा", "ठीक बा"]);
   const bookPhrases = ["बुक", "कर दो", "कर दीजिए", "कर दीजिये", "कर दें", "कर दे", "करो", "करा दो", "कर देना", "book", "kar do", "kar dijiye", "हो जाए", "चलेगा", "आगे बढ़ो", "आगे बढ़िए"];
   const asking = !field || confirming || field === "review";
-  const saysNo = tokens.some(w => negWords.has(w)) || ["ना", "न"].includes(tokens[0]);
+  // The first yes/no word decides ("हाँ सही बा, लाइन मत लगवाइए" is a yes); "गलत" or "सही नहीं" always mean no.
+  const firstSentiment = tokens.find(w => (negWords.has(w) || posWords.has(w)) && !["जी", "ji"].includes(w));
+  const strongNo = tokens.some(w => ["गलत", "ग़लत", "गलती", "रॉन्ग", "wrong", "galat"].includes(w))
+    || /(सही|ठीक|sahi|theek|हाँ|हां|हा|जी|haan|ji|बिल्कुल|बिलकुल|bilkul) (नहीं|नही|nahi|nahin)/u.test(text);
+  const saysNo = strongNo || (firstSentiment && negWords.has(firstSentiment)) || ["ना", "न"].includes(tokens[0]);
   if (asking && saysNo) return result("no");
   if (!asking && negative.some(term => text === normalize(term))) return result("no");
   if (field === "review") {
@@ -330,12 +376,17 @@ function interpretTranscript(raw, { field, locale = "hi-IN", state, confirming =
     const explicitOption = matching(["option", "vikalp", "विकल्प"]);
     value = dates[position] || (explicitOption ? dates[digit - 1] : dates.find(date => date.startsWith(digit + " ")) || dates[digit - 1]);
   }
-  if (field === "age") value = parseAgeLoose(text) || parseAge(text);
+  if (field === "age") {
+    const w = text.split(" ");
+    const unit = w.findIndex(x => ["साल", "बरस", "वर्ष", "years", "year", "saal", "ईयर्स", "इयर्स"].includes(x));
+    const key = w.findIndex(x => ["उम्र", "उमर", "umar", "umr", "age", "एज"].includes(x));
+    const near = unit > 0 ? w.slice(Math.max(0, unit - 2), unit).join(" ") : key >= 0 ? w.slice(key + 1, key + 4).join(" ") : "";
+    value = (near && parseAgeLoose(near)) || parseAgeLoose(text) || parseAge(text);
+  }
   if (["mobile", "aadhaar", "otp"].includes(field)) value = parseFixedDigits(text, { mobile: 10, aadhaar: 4, otp: 6 }[field]);
-  if (field === "name" && !/\d/.test(text)) {
-    const name = String(raw).trim().replace(/^(?:(?:patient(?:'s)? name|name|naam|nam|नाम|பெயர்|নাম)\s*(?:is\b\s*)?[:\-]?\s+|(?:பெயர்|নাম)\s*)/iu, "")
-      .replace(/\s+(?:hai|है)[.!।]?$/iu, "").replace(/[.!।]+$/u, "").trim();
-    if (/^[\p{L}\p{M}][\p{L}\p{M}\s.'’\-]{0,78}[\p{L}\p{M}.]?$/u.test(name)) value = name;
+  if (field === "name") {
+    const name = extractName(raw);
+    if (name) value = name;
   }
   return value ? result("value", { value }) : result("unknown", { query: text });
 }

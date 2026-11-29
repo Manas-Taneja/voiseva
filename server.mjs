@@ -1,0 +1,83 @@
+// VoiSeva server: serves the static app and an optional language-model endpoint.
+// No dependencies. Runs without any key: /api/interpret then answers 503 "key not set"
+// and the browser keeps using its offline interpreter.
+//
+// Env (all optional):
+//   LLM_API_KEY (or XAI_API_KEY)   key for an OpenAI-compatible chat completions API
+//   LLM_BASE_URL                   default https://api.x.ai/v1
+//   LLM_MODEL                      default grok-4.7
+//   LLM_REASONING_EFFORT           default low (set empty if the model does not support it)
+//   PORT                           default 8080
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.dirname(fileURLToPath(import.meta.url));
+const KEY = process.env.LLM_API_KEY || process.env.XAI_API_KEY || "";
+const BASE = (process.env.LLM_BASE_URL || "https://api.x.ai/v1").replace(/\/$/, "");
+const MODEL = process.env.LLM_MODEL || "grok-4.7";
+const PORT = Number(process.env.PORT || 8080);
+const EFFORT = process.env.LLM_REASONING_EFFORT ?? "low";   // keeps replies fast; set empty for models without it
+const STATIC = new Set(["/index.html", "/app.js", "/interpreter.js", "/locales.js", "/styles.css"]);
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8" };
+
+const HOSPITALS = ["AIIMS New Delhi (Delhi)", "Safdarjung (Delhi)", "AIIMS Patna (Bihar)", "IGIMS Patna (Bihar)", "KGMU Lucknow (Uttar Pradesh)", "SGPGI Lucknow (Uttar Pradesh)"];
+const DEPTS = ["General Medicine", "Orthopaedics", "Cardiology", "ENT", "Eye", "Skin", "Paediatrics", "Gynaecology"];
+const FIELDS = ["location", "state", "hospital", "department", "name", "age", "gender", "date", "slot", "review", "chooseEdit"];
+
+const SYSTEM = `You are the understanding layer of VoiSeva, a Hindi voice assistant that books a government hospital OPD appointment.
+You get: the field the assistant just asked about, whether it was asking the user to confirm a read-back value, and the user's reply exactly as Chrome speech recognition wrote it (often Devanagari, Hinglish, English words in Devanagari, filler words, Bhojpuri, self-corrections like "5 नहीं 3").
+Decide what the user meant. Use only these values:
+- hospitals: ${HOSPITALS.join("; ")}
+- departments: ${DEPTS.join(", ")} (map lay terms: bones/joints -> Orthopaedics, heart/chest pain -> Cardiology, ear/nose/throat -> ENT, eyes -> Eye, skin/rash -> Skin, children -> Paediatrics, pregnancy/women's problems -> Gynaecology, fever/general illness -> General Medicine)
+- dates: "3 December", "5 December", "8 December" (offered in that order; "first/second/last/middle one" refer to that order)
+- slots: "Morning", "Afternoon"; genders: "Male", "Female", "Other"
+- states: "Delhi", "Bihar", "Uttar Pradesh"
+Rules: when the user corrects themselves, the LAST value wins. If asked to confirm, decide yes or no (a correction with a new value is "no"). Names: return only the person's name, without words like naam/hai/ji/papa. Age: a number 0-120 as a string.
+If the user is asking to change an earlier answer, intent "edit" with "field" one of name, age, gender, department, hospital, date, slot.
+If the reply contains extra details for other fields, put them in "also".
+Return only JSON: {"intent":"value|yes|no|edit|slow|unknown","value":string|null,"field":string|null,"location":{"state":string|null,"hospital":string|null,"department":string|null}|null,"also":{"name":string|null,"age":string|null,"gender":string|null,"department":string|null,"hospital":string|null,"date":string|null,"slot":string|null}|null}
+Use "location" only when the field is "location". Use null for anything not said. Never invent a value the user did not say.`;
+
+const clean = s => String(s ?? "").replace(/\d{4,}/g, "[number]").slice(0, 600);
+
+async function interpret({ field, confirming, transcript }) {
+  if (!FIELDS.includes(field)) return { intent: "unknown" };
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const res = await fetch(`${BASE}/chat/completions`, {
+      method: "POST", signal: ctrl.signal,
+      headers: { Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: MODEL, temperature: 0, response_format: { type: "json_object" }, ...(EFFORT ? { reasoning_effort: EFFORT } : {}),
+        messages: [{ role: "system", content: SYSTEM },
+          { role: "user", content: JSON.stringify({ field, confirming: Boolean(confirming), reply: clean(transcript) }) }],
+      }),
+    });
+    if (!res.ok) throw new Error(`model ${res.status}`);
+    const data = await res.json();
+    return JSON.parse(data.choices[0].message.content);
+  } finally { clearTimeout(timer); }
+}
+
+function send(res, code, body, type = "application/json; charset=utf-8") {
+  res.writeHead(code, { "Content-Type": type, "Cache-Control": "no-store" });
+  res.end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body));
+}
+
+http.createServer(async (req, res) => {
+  const url = new URL(req.url, "http://localhost");
+  if (url.pathname === "/api/status") return send(res, 200, { llm: Boolean(KEY), model: KEY ? MODEL : null });
+  if (url.pathname === "/api/interpret" && req.method === "POST") {
+    if (!KEY) return send(res, 503, { error: "key not set" });
+    let raw = "";
+    for await (const chunk of req) { raw += chunk; if (raw.length > 4000) return send(res, 413, { error: "too large" }); }
+    try { return send(res, 200, await interpret(JSON.parse(raw))); }
+    catch (e) { return send(res, 502, { error: String(e.message || e).slice(0, 120) }); }
+  }
+  const file = url.pathname === "/" ? "/index.html" : url.pathname;
+  if (!STATIC.has(file)) return send(res, 404, "Not found", "text/plain");
+  fs.readFile(path.join(root, file), (err, buf) => err ? send(res, 404, "Not found", "text/plain") : send(res, 200, buf, TYPES[path.extname(file)]));
+}).listen(PORT, () => console.log(`VoiSeva on http://localhost:${PORT} (language model: ${KEY ? MODEL : "key not set, offline interpreter only"})`));

@@ -1,4 +1,7 @@
-# VoiSeva is a static web app: plain HTML, CSS and JavaScript, no build step.
-FROM nginx:1.27-alpine
-COPY index.html styles.css app.js interpreter.js locales.js /usr/share/nginx/html/
+# VoiSeva: static web app plus a tiny dependency-free Node server for the optional language model.
+FROM node:22-alpine
+WORKDIR /app
+COPY server.mjs index.html styles.css app.js interpreter.js locales.js ./
+ENV PORT=80
 EXPOSE 80
+CMD ["node", "server.mjs"]

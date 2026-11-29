@@ -36,6 +36,9 @@ let manual = false;
 let micBlocked = false;
 let waiting = false;
 let emptyRetries = 0;
+let llmOn = false;        // set from /api/status; false means offline interpreter only
+let prefill = {};         // details the user volunteered early, offered when we reach that question
+const llmFields = ["location", "state", "hospital", "department", "name", "age", "gender", "date", "slot", "review", "chooseEdit"];
 let timer;
 let recognition;
 let voiceTurn = false;
@@ -424,8 +427,16 @@ function setField(key, isEdit = false) {
 }
 
 function advance() {
-  const next = allFields.find(key => !values[key]);
-  setField(next || "review");
+  for (;;) {
+    const next = allFields.find(key => !values[key]);
+    setField(next || "review");
+    const early = next && prefill[next];
+    if (!early) return;
+    delete prefill[next];
+    if (next === "date" || next === "slot") { record(next, early); continue; }
+    pending = { value: early };   // read it back for a quick "sahi?"
+    return;
+  }
 }
 
 function confirmLocationIfReady() {
@@ -481,7 +492,7 @@ function takeValue(key, value) {
 function accept() {
   if (field === "review") return book();
   if (field === "confirmLocation") {
-    setField("name");
+    advance();
   } else if (pending) {
     record(field, pending.value);
     advance();
@@ -565,10 +576,67 @@ function tryDigit(result) {
 
 function noise() {
   failures++;
-  show(message("noise"));
+  // Repeat the question, so the user knows what to answer instead of reciting everything.
+  show(message("noise"), { includeQuestion: true });
 }
 
-function route(raw, meta = {}) {
+
+const hospitalNames = () => hospitals.map(item => item.name);
+function cleanHospital(name) {
+  if (!name) return null;
+  const bare = String(name).replace(/\s*\(.*\)\s*$/, "").trim();
+  return hospitalNames().find(h => h.toLowerCase() === bare.toLowerCase()) || null;
+}
+function validFor(key, value) {
+  if (value == null || value === "") return null;
+  const v = String(value).trim();
+  if (key === "hospital") return cleanHospital(v);
+  if (key === "department") return Object.keys(departments).find(d => d.toLowerCase() === v.toLowerCase()) || null;
+  if (key === "gender") return ["Male", "Female", "Other"].find(g => g.toLowerCase() === v.toLowerCase()) || null;
+  if (key === "slot") return ["Morning", "Afternoon"].find(g => g.toLowerCase() === v.toLowerCase()) || null;
+  if (key === "date") return dates.find(d => d.toLowerCase() === v.toLowerCase()) || null;
+  if (key === "state") return Object.keys(states).find(d => d.toLowerCase() === v.toLowerCase()) || null;
+  if (key === "age") return /^\d{1,3}$/.test(v) && Number(v) <= 120 ? String(Number(v)) : null;
+  if (key === "name") return /\d/.test(v) || v.length > 60 ? null : v;
+  return null;
+}
+async function askModel(text, confirming) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 9000);
+  try {
+    const res = await fetch("/api/interpret", {
+      method: "POST", signal: ctrl.signal, headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ field, confirming, transcript: text }),
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch { return null; } finally { clearTimeout(timer); }
+}
+function fromModel(m, text) {
+  if (!m || !m.intent) return null;
+  for (const [k, v] of Object.entries(m.also || {})) {
+    const ok = validFor(k, v);
+    if (ok && !values[k] && k !== field) prefill[k] = ok;
+  }
+  if (m.intent === "yes" || m.intent === "no" || m.intent === "slow") return { intent: m.intent, locale };
+  if (m.intent === "edit" && fieldTerms[m.field]) return { intent: "edit", field: m.field, locale };
+  if (field === "location" && m.location) {
+    const values = { state: validFor("state", m.location.state), hospital: cleanHospital(m.location.hospital), department: validFor("department", m.location.department) };
+    if (values.hospital) values.state = hospitals.find(h => h.name === values.hospital).state;
+    for (const k of Object.keys(values)) if (!values[k]) delete values[k];
+    if (!Object.keys(values).length) return null;
+    const aiims = /aiims|एम्स|आईएमएस|आइम्स/i.test(text);
+    return { intent: "location", locale, values, needsCity: !values.state && aiims, needsAIIMS: aiims, query: normalize(text) };
+  }
+  if (m.intent === "value") {
+    const key = field === "location" ? null : field;
+    const v = key && validFor(key, m.value);
+    if (v) return { intent: "value", value: v, locale };
+  }
+  return null;
+}
+
+async function route(raw, meta = {}) {
   emptyRetries = 0;
   if (field === "booked") return;
   stopListening();
@@ -576,9 +644,21 @@ function route(raw, meta = {}) {
   const text = String(raw ?? "").trim();
   transcript = text;
   confidence = meta.confidence ?? 1;
-  const result = window.voisevaInterpreter(text, {
+  let result = window.voisevaInterpreter(text, {
     field, locale, state: values.state, confirming: Boolean(pending) || ["confirmLocation", "review"].includes(field),
   });
+  const confirmingNow = Boolean(pending) || ["confirmLocation", "review"].includes(field);
+  const words = text.split(/\s+/).filter(Boolean).length;
+  const unsure = result.intent === "unknown"
+    || (result.intent === "location" && (!result.values?.hospital || !result.values?.department) && !result.needsCity)
+    || words >= 7;
+  if (llmOn && unsure && llmFields.includes(field) && confidence >= .55) {
+    $("voice-status").textContent = "Samajh raha hoon…";
+    const before = field;
+    const modelResult = fromModel(await askModel(text, confirmingNow), text);
+    if (field !== before) return;               // the user moved on while we waited
+    if (modelResult) Object.assign(result, { values: undefined, value: undefined, field: undefined }, modelResult);
+  }
   if (confidence < .55) return noise();
   if (Object.hasOwn(languages, result.locale)) locale = result.locale;
   if (result.intent === "slow") {
@@ -738,6 +818,7 @@ function listen() {
 
 function reset() {
   stopListening();
+  prefill = {};
   setField("location");
   values = {};
   locale = "hi-IN";
@@ -799,5 +880,6 @@ new ResizeObserver(() => {
   document.documentElement.style.setProperty("--dock", document.querySelector(".assistant").offsetHeight + "px");
 }).observe(document.querySelector(".assistant"));
 
-window.voiseva = { say: text => route(text) };
+window.voiseva = { say: text => route(text), state: () => ({ field, values: { ...values }, prefill: { ...prefill }, llm: llmOn }) };
+fetch("/api/status").then(r => r.ok ? r.json() : null).then(s => { llmOn = Boolean(s && s.llm); }).catch(() => {});
 show();
