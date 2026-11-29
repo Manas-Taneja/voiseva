@@ -35,6 +35,7 @@ let failures = 0;
 let manual = false;
 let micBlocked = false;
 let waiting = false;
+let emptyRetries = 0;
 let timer;
 let recognition;
 let voiceTurn = false;
@@ -555,6 +556,7 @@ function noise() {
 }
 
 function route(raw, meta = {}) {
+  emptyRetries = 0;
   if (field === "booked") return;
   stopListening();
   voiceTurn = meta.source === "speech";
@@ -699,10 +701,16 @@ function listen() {
       route(lastHeard, { source: "speech", confidence: null });
       return;
     }
-    waiting = true;
     $("mic").setAttribute("aria-pressed", "false");
     $("mic").setAttribute("aria-label", "Start listening");
-    $("voice-status").textContent = "Waiting for speech…";
+    if (!routed && emptyRetries < 1 && !micBlocked && field !== "booked") {
+      // Nothing heard: listen once more automatically instead of leaving the mic off.
+      emptyRetries++;
+      listen();
+      return;
+    }
+    waiting = false;
+    if (!routed) $("voice-status").textContent = "Mic band hai. Mic dabaiye aur boliye.";
   };
   try {
     session.start();

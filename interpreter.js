@@ -16,26 +16,26 @@ const states = {
 };
 
 const departments = {
-  "General Medicine": ["general medicine", "general physician", "fever", "bukhar", "बुखार", "जनरल मेडिसिन"],
-  Orthopaedics: ["orthopaedics", "orthopedics", "orthopedic", "orthopaedic", "haddi", "hadi", "bone", "bone doctor", "हड्डी", "हडी", "हड्डी का डॉक्टर", "எலும்பு", "হাড়", "হাড়"],
-  Cardiology: ["cardiology", "cardiac", "heart", "dil", "दिल", "হৃদরোগ", "இதயம்"],
-  ENT: ["ent", "kaan", "ear", "gala", "naak", "कान", "गला", "नाक"],
-  Eye: ["eye", "ophthalmology", "aankh", "ankh", "आंख", "आँख", "চোখ", "கண்"],
-  Skin: ["skin", "dermatology", "twacha", "त्वचा", "চর্ম", "தோல்"],
-  Paediatrics: ["paediatrics", "pediatrics", "pediatric", "child specialist", "bachchon", "bachcha", "बच्चे", "बच्चों"],
-  Gynaecology: ["gynaecology", "gynecology", "gynaecologist", "gynecologist", "स्त्री रोग"],
+  "General Medicine": ["general medicine", "general physician", "fever", "bukhar", "बुखार", "जनरल मेडिसिन", "जनरल", "फीवर", "बुखार का डॉक्टर", "जनरल फिजिशियन"],
+  Orthopaedics: ["orthopaedics", "orthopedics", "orthopedic", "orthopaedic", "haddi", "hadi", "bone", "bone doctor", "हड्डी", "हडी", "हड्डी का डॉक्टर", "ऑर्थोपेडिक", "आर्थोपेडिक", "ऑर्थो", "ओर्थोपेडिक", "बोन", "बोन डॉक्टर", "हड्डियों", "எலும்பு", "হাড়", "হাড়"],
+  Cardiology: ["cardiology", "cardiac", "heart", "dil", "दिल", "हार्ट", "कार्डियोलॉजी", "दिल का डॉक्टर", "হৃদরোগ", "இதயம்"],
+  ENT: ["ent", "kaan", "ear", "gala", "naak", "कान", "गला", "नाक", "ईएनटी", "गले", "कान नाक गला"],
+  Eye: ["eye", "ophthalmology", "aankh", "ankh", "आंख", "आँख", "आई", "आंखों", "आँखों", "आई डॉक्टर", "চোখ", "கண்"],
+  Skin: ["skin", "dermatology", "twacha", "त्वचा", "स्किन", "चमड़ी", "चमड़ा", "চর্ম", "தோல்"],
+  Paediatrics: ["paediatrics", "pediatrics", "pediatric", "child specialist", "bachchon", "bachcha", "बच्चे", "बच्चों", "बच्चा", "बच्चों का डॉक्टर", "पीडियाट्रिक", "चाइल्ड"],
+  Gynaecology: ["gynaecology", "gynecology", "gynaecologist", "gynecologist", "स्त्री रोग", "गायनी", "गाइनी", "गायनेकोलॉजी", "लेडी डॉक्टर", "gyno", "gynae"],
 };
 
 const genders = {
-  Male: ["male", "man", "purush", "aadmi", "पुरुष", "मर्द", "ஆண்", "পুরুষ", "పురుషుడు", "പുരുഷൻ"],
-  Female: ["female", "woman", "mahila", "aurat", "महिला", "औरत", "பெண்", "মহিলা", "নারী", "మహిళ", "സ്ത്രീ"],
-  Other: ["other", "anya", "अन्य", "மற்றவை", "অন্যান্য"],
+  Male: ["male", "man", "purush", "aadmi", "पुरुष", "मर्द", "मेल", "मैन", "आदमी", "लड़का", "boy", "mard", "gents", "ஆண்", "পুরুষ", "పురుషుడు", "പുരുഷൻ"],
+  Female: ["female", "woman", "mahila", "aurat", "महिला", "औरत", "फीमेल", "फ़ीमेल", "फिमेल", "फीमेंल", "वुमन", "स्त्री", "लड़की", "लेडी", "lady", "girl", "ladies", "stree", "பெண்", "মহিলা", "নারী", "మహిళ", "സ്ത്രീ"],
+  Other: ["other", "anya", "अन्य", "अदर", "ट्रांसजेंडर", "transgender", "மற்றவை", "অন্যান্য"],
 };
 const unavailableCities = ["mumbai", "bombay", "kolkata", "calcutta", "chennai", "bengaluru", "bangalore", "hyderabad", "bhopal", "ranchi", "kanpur", "varanasi", "jaipur", "bhubaneswar", "मुंबई", "कोलकाता", "चेन्नई"];
 const dates = ["3 December", "5 December", "8 December"];
 const slots = {
-  Morning: ["morning", "subah", "savere", "सुबह", "सवेरे", "காலை", "সকাল", "ఉదయం", "सकाळ", "രാവിലെ"],
-  Afternoon: ["afternoon", "dopahar", "दोपहर", "மதியம்", "দুপুর", "మధ్యాహ్నం", "दुपार", "ഉച്ചയ്ക്ക്"],
+  Morning: ["morning", "subah", "savere", "सुबह", "सवेरे", "मॉर्निंग", "मोर्निंग", "सुबह का", "सुबह वाला", "காலை", "সকাল", "ఉదయం", "सकाळ", "രാവിലെ"],
+  Afternoon: ["afternoon", "dopahar", "दोपहर", "दुपहर", "आफ्टरनून", "दोपहर का", "दोपहर वाला", "dupahar", "மதியம்", "দুপুর", "మధ్యాహ్నం", "दुपार", "ഉച്ചയ്ക്ക്"],
 };
 const patientFields = ["name", "age", "gender", "mobile", "aadhaar"];
 const fieldNames = {
