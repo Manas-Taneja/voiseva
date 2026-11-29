@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#13264b">
+  <title>VoiSeva | OPD appointment booking</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="interpreter.js" defer></script>
+  <script src="locales.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="site-head">
+    <div class="shell head-row">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>VoiSeva</div>
+      <div class="head-actions">
+        <label class="sr-only" for="language">Assistant language</label>
+        <select id="language">
+          <option value="hi-IN">हिन्दी</option><option value="en-IN">English</option>
+          <option value="ta-IN">தமிழ்</option><option value="te-IN">తెలుగు</option>
+          <option value="bn-IN">বাংলা</option><option value="mr-IN">मराठी</option>
+          <option value="ml-IN">മലയാളം</option>
+        </select>
+        <button id="demo-toggle" type="button" aria-controls="demo" aria-expanded="false">Demo tools</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="intro">
+      <div class="intro-copy">
+        <p class="eyebrow"><span></span> GOVERNMENT HOSPITALS · DEMO</p>
+        <h1>Book an OPD<br> appointment<span>.</span></h1>
+        <p>Find a hospital, choose a department and book a visit with voice guidance.</p>
+      </div>
+      <div class="illustration" aria-hidden="true"><div class="cross"></div><div class="halo"></div><div class="orbit one"></div><div class="orbit two"></div></div>
+    </section>
+
+    <div class="workspace">
+      <aside class="journey" aria-label="Booking progress">
+        <p class="eyebrow" id="progress">Step 1 of 4</p>
+        <ol id="steps">
+          <li><span>1</span><div>Hospital &amp; department<small>Choose where to go</small></div></li>
+          <li><span>2</span><div>Patient details<small>Enter the patient's information</small></div></li>
+          <li><span>3</span><div>Mobile verification<small>Verify with a demo OTP</small></div></li>
+          <li><span>4</span><div>Date &amp; time<small>Choose an available appointment</small></div></li>
+        </ol>
+      </aside>
+
+      <section class="portal" aria-labelledby="portal-title">
+        <div class="portal-head">
+          <p class="eyebrow">OPD BOOKING FORM</p>
+          <h2 id="portal-title" tabindex="-1">Hospital &amp; department</h2>
+          <p id="portal-description">Select the hospital and specialty for this visit.</p>
+        </div>
+        <div id="portal-content"></div>
+      </section>
+    </div>
+    <p class="privacy">For demonstration only. Please use sample patient details.</p>
+  </main>
+
+  <aside class="assistant" aria-label="VoiSeva voice assistant">
+    <div class="assistant-inner">
+      <section id="demo" hidden aria-label="Demo tools">
+        <form id="demo-form" autocomplete="off">
+          <label for="demo-input">Type instead of speaking</label>
+          <div class="demo-input-row"><input id="demo-input" placeholder="e.g. AIIMS Delhi mein haddi ka doctor" required><button type="submit">Send</button></div>
+        </form>
+        <div class="demo-meta"><span>Transcript <strong id="demo-transcript">—</strong></span><span>Detected language <strong id="demo-language">Hindi</strong></span><span>Confidence <strong id="confidence">—</strong></span></div>
+        <div class="simulations"><button type="button" data-event="noise">Simulate noise</button><button type="button" data-event="silence">Test 8s silence</button><button type="button" data-event="blocked">Simulate blocked mic</button><button type="button" data-event="reset">Reset demo</button></div>
+      </section>
+      <div class="voice-row">
+        <button id="mic" type="button" aria-label="Start listening" aria-pressed="false">
+          <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-3 0h6"/></svg>
+        </button>
+        <div class="voice-copy">
+          <div class="voice-label"><span></span><strong>VoiSeva</strong><span id="voice-status">Ready to help</span></div>
+          <p id="prompt" aria-live="polite" aria-atomic="true" lang="hi-Latn">Main form bharne mein madad kar sakta hoon. Mic dabaiye aur boliye.</p>
+          <p id="caption" hidden></p>
+        </div>
+        <div class="voice-actions">
+          <button id="repeat" type="button" aria-label="Read prompt aloud" title="Read prompt aloud"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9zm13 0a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12"/></svg></button>
+          <button id="tap" type="button" aria-expanded="false" aria-controls="assist-controls">Use form</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+</body>
+</html>
