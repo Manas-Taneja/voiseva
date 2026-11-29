@@ -1,12 +1,26 @@
 # VoiSeva
 
-A Chrome prototype for booking a mock government hospital OPD visit. Start it from this folder.
+Speak to a government website, and VoiSeva fills the form for you. This prototype books a mock government hospital OPD appointment entirely by voice, in Hindi, Hinglish, English, Tamil, Telugu, Bengali, Marathi or Malayalam.
+
+Built for Build for Bharat (Wispr Flow × Scaler), theme: Healthcare access.
+
+## Run it
 
 ```sh
-python3 -m http.server 8000
+docker compose up --build
 ```
 
-Open http://localhost:8000 in Chrome. For an Android phone connected over USB, you can forward port 8000 with `adb reverse tcp:8000 tcp:8000` and use the same URL on the phone. Microphone access requires a secure context such as localhost or HTTPS.
+Open http://localhost:8080 in Chrome and tap the mic. No `.env` file or API keys are needed: `.env.example` lists the (currently unused) variables. Speech recognition and speech synthesis use Chrome's built-in Web Speech API, and the interpreter runs in the browser.
+
+Without Docker, serve the folder with any static server, for example `python3 -m http.server 8000`, and open http://localhost:8000.
+
+For an Android phone connected over USB, forward the port with `adb reverse tcp:8080 tcp:8080` and open the same URL on the phone. Microphone access requires a secure context such as localhost or HTTPS.
+
+## Try it by voice
+
+Tap the mic and say: "पापा के लिए एम्स दिल्ली में हड्डी के डॉक्टर का अपॉइंटमेंट चाहिए" ("I need a bone doctor's appointment at AIIMS Delhi for my father"). VoiSeva fills the hospital and department, then asks for each detail in Hindi and reads it back. Answer "हाँ" to confirm or "नहीं" to say it again. The demo OTP is always `123456`.
+
+## How it works
 
 Tap the mic to start. After each readback, VoiSeva listens for the next answer. Chrome may require a tap before it will play the opening prompt. The speaker button reads the current prompt aloud. Speech recognition and synthesis depend on Chrome's speech services and installed voices. The interpreter, demo text input and tap controls work offline after the page loads.
 

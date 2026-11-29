@@ -1,0 +1,10 @@
+services:
+  voiseva:
+    build: .
+    ports:
+      - "8080:80"
+    # Optional: the app needs no environment variables to run.
+    env_file:
+      - path: .env
+        required: false
+    restart: unless-stopped

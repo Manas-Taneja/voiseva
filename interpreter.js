@@ -54,16 +54,16 @@ const fieldTerms = {
 };
 
 const digitWords = [
-  "zero oh shunya sunya sifar शून्य जीरो பூஜ்யம் শূন্য సున్నా शून्य പൂജ്യം",
-  "one ek एक ஒன்று ஒன்று এক ఒకటి ഒന്ന്",
-  "two do दो இரண்டு দুই రెండు രണ്ട്",
-  "three teen tin तीन மூன்று তিন మూడు മൂന്ന്",
+  "ज़ीरो zero oh shunya sunya sifar शून्य जीरो பூஜ்யம் শূন্য సున్నా शून्य പൂജ്യം",
+  "वन one ek एक ஒன்று ஒன்று এক ఒకటి ഒന്ന്",
+  "टू two do दो இரண்டு দুই రెండు രണ്ട്",
+  "थ्री थ्रि three teen tin तीन மூன்று তিন మూడు മൂന്ന്",
   "four for fore char chaar चार फोर फ़ोर நான்கு চার నాలుగు നാല്",
-  "five paanch panch पांच पाँच பஞ்ச் ஐந்து পাঁচ అయిదు ఐదు पाच അഞ്ച്",
-  "six chhe che chhah chha छह छः छे ஆறு ছয় ఆరు सहा ആറ്",
-  "seven saat sat सात ஏழு সাত ఏడు ഏഴ്",
-  "eight aath ath आठ எட்டு আট ఎనిమిది എട്ട്",
-  "nine nau nav नौ ஒன்பது নয় తొమ్మిది नऊ ഒൻപത്",
+  "फाइव फ़ाइव five paanch panch पांच पाँच பஞ்ச் ஐந்து পাঁচ అయిదు ఐదు पाच അഞ്ച്",
+  "सिक्स six chhe che chhah chha छह छः छे ஆறு ছয় ఆరు सहा ആറ്",
+  "सेवन seven saat sat सात ஏழு সাত ఏడు ഏഴ്",
+  "एट एइट eight aath ath आठ எட்டு আট ఎనిమిది എട്ട്",
+  "नाइन nine nau nav नौ ஒன்பது নয় తొమ్మిది नऊ ഒൻപത്",
 ];
 const digitMap = new Map(digitWords.flatMap((words, digit) => words.split(" ").map(word => [word, String(digit)])));
 const hindiNumbers = [

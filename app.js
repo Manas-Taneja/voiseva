@@ -63,7 +63,18 @@ function combine(...parts) {
   return pair(entries.map(part => part.caption).filter(Boolean).join(" "), entries.map(part => part.speech).filter(Boolean).join(" "));
 }
 
+function speakable(text) {
+  const hindi = locale === "hi-IN";
+  return String(text)
+    // "AIIMS" was spelled out letter by letter by Hindi voices.
+    .replace(/AIIMS/g, hindi ? "एम्स" : "Aims")
+    .replace(/IGIMS/g, "I G I M S")
+    // Booking IDs: say "O P D" and the digits one by one.
+    .replace(/OPD-(\d{4})-(\d+)/g, (_, year, id) => `O P D, ${year}, ${id.split("").join(" ")}`);
+}
+
 function speak(text) {
+  text = speakable(text);
   const version = ++speechVersion;
   const nextTurn = () => {
     if (voiceTurn && version === speechVersion && !micBlocked && field !== "booked") listen();
@@ -165,7 +176,8 @@ function show(extra, { includeQuestion = !extra } = {}) {
     if (screen === 5) announcement = message("review");
   }
   const summary = screen === 5 && field === "review" && screen !== previousScreen
-    ? combine(...allFields.map(key => {
+    ? combine(...allFields.filter(key => !["otp", "aadhaar"].includes(key)).map(key => {
+      // OTP and Aadhaar stay on screen only; never read them aloud in the summary.
       const entry = fieldReadback(key, values[key]);
       return pair("", entry.speech + ".");
     }))
