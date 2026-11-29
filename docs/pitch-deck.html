@@ -15,8 +15,8 @@
   p, li { font-size: 11.5pt; line-height: 1.45; }
   ul, ol { margin: 0; padding-left: 6mm; }
   li { margin-bottom: 2mm; }
-  table { border-collapse: collapse; width: 100%; font-size: 10pt; }
-  th, td { text-align: left; vertical-align: top; padding: 2mm 3mm; border-bottom: 1px solid #dfe2ec; }
+  table { border-collapse: collapse; width: 100%; font-size: 9.2pt; }
+  th, td { text-align: left; vertical-align: top; padding: 1.6mm 3mm; border-bottom: 1px solid #dfe2ec; }
   th { color: #2b3fb8; font-size: 9pt; text-transform: uppercase; letter-spacing: .04em; }
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10mm; }
   .big { font-size: 26pt; font-weight: 800; color: #2b3fb8; line-height: 1; }
@@ -110,6 +110,7 @@
       <li>Error handling: noise, silence, no match (reads the 3 closest options), wrong OTP, mic blocked (switches to tap and keypad).</li>
       <li>Privacy: Aadhaar, OTP and mobile stay in page memory for the session only; OTP and Aadhaar are never read aloud in the summary.</li>
       <li>Runs with docker compose up, no API keys needed.</li>
+      <li>Optional language model for long or unusual replies, behind a server-side key, with the offline interpreter as fallback.</li>
       <li>Next: a page reader that maps any portal's menus and forms on the fly, so the same flow works on sites we have not seen before.</li>
     </ul>
   </div>
@@ -140,9 +141,10 @@
   <table>
     <tr><th>Dependency</th><th>Used for</th><th>Cost</th><th>Availability risk and fallback</th></tr>
     <tr><td>Browser Web Speech API (Chrome)</td><td>Speech-to-text and text-to-speech in the prototype</td><td>Free</td><td>Chrome-only in practice; sends audio to Google's servers; quality varies by accent. Fallback: swap in a hosted Indic speech model below.</td></tr>
-    <tr><td>Wispr Flow speech model</td><td>Preferred speech layer, given its strength with Hinglish and code-switching</td><td>Consumer plan in India: ₹320 per user per month (annual); we found no public developer API</td><td>Depends on Wispr offering an API or partnership. Fallback: Sarvam or Chrome.</td></tr>
+    <tr><td>Wispr Flow speech model</td><td>Preferred speech layer, given its strength with Hinglish and code-switching</td><td>Consumer plan in India: ₹320 per user per month (annual). Wispr told us its API is open only to an exclusive set of partners</td><td>Depends on a partnership. Fallback: Deepgram, Sarvam or Chrome.</td></tr>
+    <tr><td>Deepgram speech-to-text</td><td>Planned hosted speech recognition (we hold credits)</td><td>Per minute of audio; covered by our credits for the pilot</td><td>Vendor pricing or terms may change. Fallback: Sarvam, Chrome.</td></tr>
     <tr><td>Sarvam AI speech-to-text</td><td>Hosted Indic speech recognition</td><td>About ₹30 per hour of audio (published rate); a 5-minute booking costs about ₹2.50</td><td>Vendor pricing or terms may change. Fallback: Chrome, Wispr Flow.</td></tr>
-    <tr><td>Language model (optional, next version)</td><td>Reading unfamiliar pages and mapping speech to fields on sites we have not seen</td><td>Per-call API cost; to be measured per booking in the pilot</td><td>Outages and latency. The current offline interpreter keeps working for known portals.</td></tr>
+    <tr><td>Language model (built, optional)</td><td>Understanding long or unusual replies and self-corrections; any OpenAI-compatible API (xAI Grok in the prototype)</td><td>About $0.004 per call; called only when the offline interpreter is unsure</td><td>Outages and latency (about 5 s on a reasoning model). Without a key, the offline interpreter handles every reply on its own; mobile, Aadhaar and OTP are never sent.</td></tr>
     <tr><td>Government portals (ORS, PM-Kisan, IRCTC)</td><td>The sites VoiSeva navigates</td><td>Free to use</td><td>CAPTCHAs, layout changes, or blocking automated input. On a CAPTCHA, the user completes that one step while VoiSeva guides by voice.</td></tr>
   </table>
   <p class="src">Sources: Sarvam API pricing (docs.sarvam.ai/api/getting-started/pricing); Wispr Flow India pricing (wisprflow.ai/india). Cost per booking assumes about 5 minutes of audio.</p>
@@ -176,7 +178,7 @@
   <ul>
     <li><b>Manas Taneja:</b> electrical engineer turned AI engineer; led engineering at Native AI; built RIA, a legal work tool for an IP firm; runs SORT, an AI product agency. Has moved a family contracting firm's accounts from Tally onto an ERP, so has seen first-hand how much work dies between the person and the form.</li>
     <li><b>Pratyush Kala:</b> [role and background]</li>
-    <li><b>Mani:</b> [role and background]</li>
+    <li><b>Aditya Mani:</b> AI engineer. [one more line of background]</li>
   </ul>
   <p style="margin-top:8mm">Code: github.com/Manas-Taneja/voiseva · Demo video: [YouTube link]</p>
 </section>
