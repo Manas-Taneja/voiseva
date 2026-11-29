@@ -94,7 +94,8 @@ const USER_RULES =
   "The OTP that arrived on your phone is 123456. When asked to confirm booking, agree only if everything read back is right.";
 
 async function runPersona(p, idx) {
-  const { w } = boot();
+  const { w, spoken } = boot();
+  let heard = 0;
   await new Promise(r => setTimeout(r, process.env.VOISEVA_SERVER ? 400 : 0));
   const prompt = () => w.document.getElementById("prompt").textContent.trim();
   const body = () => w.document.body.textContent.replace(/\s+/g, " ");
@@ -105,7 +106,8 @@ async function runPersona(p, idx) {
   let first = `Tumhe ${p.patient_name} (${p.age}, ${p.gender}) ke liye ${p.hospital} mein ${p.department} ka appointment chahiye, ${p.date} ${p.slot === "Morning" ? "subah" : "dopahar"}. Mobile ${p.mobile}, Aadhaar last 4 ${p.aadhaar_last4}.`;
   const sys = `${USER_RULES}\nYour character: ${p.who}\nFacts you know: ${first}`;
   for (let t = 0; t < MAX_TURNS; t++) {
-    const said = prompt();
+    const fresh = spoken.slice(heard).join(" ").trim(); heard = spoken.length;
+    const said = fresh || prompt();
     if (/Book kar doon|बुक कर दूँ|Shall I book/i.test(said)) reviewText = body();
     const st = w.voiseva.state?.(); if (st && Object.keys(st.values).length) lastValues = st.values;
     if (/OPD-2026-\d+/.test(body())) break;

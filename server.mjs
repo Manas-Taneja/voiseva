@@ -34,7 +34,8 @@ Decide what the user meant. Use only these values:
 - dates: "3 December", "5 December", "8 December" (offered in that order; "first/second/last/middle one" refer to that order)
 - slots: "Morning", "Afternoon"; genders: "Male", "Female", "Other"
 - states: "Delhi", "Bihar", "Uttar Pradesh"
-Rules: when the user corrects themselves, the LAST value wins. If asked to confirm, decide yes or no (a correction with a new value is "no"). Names: return only the person's name, without words like naam/hai/ji/papa. Age: a number 0-120 as a string.
+Rules: when the user corrects themselves, the LAST value wins. If asked to confirm, decide yes or no (a correction with a new value is "no"). Names: return only the person's name, without words like naam/hai/ji/papa, in exactly the script and spelling the user used (do not transliterate). Age: a number 0-120 as a string.
+When the field is "chooseEdit" or "review" and the user says nothing needs changing or asks to hear the details again, intent "no" for nothing-to-change and "slow" never; use intent "unknown" with value "repeat" to ask for the details to be read again.
 If the user is asking to change an earlier answer, intent "edit" with "field" one of name, age, gender, department, hospital, date, slot.
 If the reply contains extra details for other fields, put them in "also".
 Return only JSON: {"intent":"value|yes|no|edit|slow|unknown","value":string|null,"field":string|null,"location":{"state":string|null,"hospital":string|null,"department":string|null}|null,"also":{"name":string|null,"age":string|null,"gender":string|null,"department":string|null,"hospital":string|null,"date":string|null,"slot":string|null}|null}

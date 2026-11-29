@@ -319,6 +319,8 @@ function interpretTranscript(raw, { field, locale = "hi-IN", state, confirming =
     if (digits.length === 1) return result("digit", { position: correction ? Number(correction[1]) - 1 : position, value: digits });
   }
 
+  if (field === "chooseEdit" && /(कुछ नहीं|कुछ भी नहीं|कोई नहीं|कुछ मत|सब सही|सब ठीक|nothing|kuch nahi|sab sahi)/u.test(text)) return result("no");
+  if (["review", "chooseEdit"].includes(field) && /(पढ़|पढ|सुनाओ|सुनाइए|सुनाइये|दोबारा बताओ|फिर से बताओ|repeat|read)/u.test(text) && !/(बदल|badal|change)/u.test(text)) return result("repeat");
   if (field === "chooseEdit" || matching(["change", "edit", "badlo", "badal do", "badalna", "badalni", "galat hai", "wrong", "बदलो", "बदल दो", "बदलना", "बदलनी", "बदल दीं", "बदल दीजिए", "बदलिए", "चेंज", "गलत है", "மாற்று", "বদলাও"])) {
     const target = Object.keys(fieldTerms).find(key => matching(fieldTerms[key]));
     if (target) return result("edit", { field: target });

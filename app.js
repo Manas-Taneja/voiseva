@@ -36,7 +36,9 @@ let manual = false;
 let micBlocked = false;
 let waiting = false;
 let emptyRetries = 0;
-let llmOn = false;        // set from /api/status; false means offline interpreter only
+let llmOn = false;
+let forceSummary = false;   // read the whole booking summary again on request
+const m_repeat = r => r.intent === "repeat" || (r.intent === "unknown" && r.value === "repeat");        // set from /api/status; false means offline interpreter only
 let prefill = {};         // details the user volunteered early, offered when we reach that question
 const llmFields = ["location", "state", "hospital", "department", "name", "age", "gender", "date", "slot", "review", "chooseEdit"];
 let timer;
@@ -178,13 +180,14 @@ function show(extra, { includeQuestion = !extra } = {}) {
     }
     if (screen === 5) announcement = message("review");
   }
-  const summary = screen === 5 && field === "review" && screen !== previousScreen
+  const summary = screen === 5 && field === "review" && (screen !== previousScreen || forceSummary)
     ? combine(...allFields.filter(key => !["otp", "aadhaar"].includes(key)).map(key => {
       // OTP and Aadhaar stay on screen only; never read them aloud in the summary.
       const entry = fieldReadback(key, values[key]);
       return pair("", entry.speech + ".");
     }))
     : pair("");
+  forceSummary = false;
   const output = combine(announcement, extra || "", summary, includeQuestion ? currentQuestion() : "");
   $("prompt").lang = locale === "hi-IN" ? "hi-Latn" : locale;
   $("prompt").textContent = output.caption;
@@ -619,6 +622,7 @@ function fromModel(m, text) {
     if (ok && !values[k] && k !== field) prefill[k] = ok;
   }
   if (m.intent === "yes" || m.intent === "no" || m.intent === "slow") return { intent: m.intent, locale };
+  if (m.intent === "unknown" && m.value === "repeat") return { intent: "repeat", locale };
   if (m.intent === "edit" && fieldTerms[m.field]) return { intent: "edit", field: m.field, locale };
   if (field === "location" && m.location) {
     const values = { state: validFor("state", m.location.state), hospital: cleanHospital(m.location.hospital), department: validFor("department", m.location.department) };
@@ -649,10 +653,11 @@ async function route(raw, meta = {}) {
   });
   const confirmingNow = Boolean(pending) || ["confirmLocation", "review"].includes(field);
   const words = text.split(/\s+/).filter(Boolean).length;
-  const unsure = result.intent === "unknown"
-    || (result.intent === "location" && (!result.values?.hospital || !result.values?.department) && !result.needsCity)
-    || words >= 7;
-  if (llmOn && unsure && llmFields.includes(field) && confidence >= .55) {
+  // Model-first: with a key, every reply goes to the model except a bare yes/no
+  // and a bare number for age; the word lists answer those instantly and are the no-key fallback.
+  const bareYesNo = words <= 2 && ["yes", "no"].includes(result.intent);
+  const bareAge = field === "age" && /^\d{1,3}$/.test(text);
+  if (llmOn && !bareYesNo && !bareAge && llmFields.includes(field) && confidence >= .55) {
     $("voice-status").textContent = "Samajh raha hoon…";
     const before = field;
     const modelResult = fromModel(await askModel(text, confirmingNow), text);
@@ -665,6 +670,8 @@ async function route(raw, meta = {}) {
     rate = .72;
     return show();
   }
+  if (m_repeat(result) && ["review", "chooseEdit"].includes(field)) { setField("review"); forceSummary = true; return show(); }
+  if (field === "chooseEdit" && ["no", "yes"].includes(result.intent)) { setField("review"); forceSummary = true; return show(); }
   if (result.intent === "edit") return edit(result.field);
   if (result.intent === "digit") return tryDigit(result);
   if (result.intent === "yes") return accept();
