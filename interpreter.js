@@ -1,41 +1,41 @@
 "use strict";
 
 const hospitals = [
-  { name: "AIIMS New Delhi", state: "Delhi", aliases: ["aiims new delhi", "aiims delhi", "aims delhi", "एम्स दिल्ली", "दिल्ली एम्स", "எய்ம்ஸ் டெல்லி", "ডিল্লি এইমস", "দিল্লি এইমস"] },
-  { name: "Safdarjung", state: "Delhi", aliases: ["safdarjung", "safdarjang", "सफदरजंग", "सफ़दरजंग"] },
-  { name: "AIIMS Patna", state: "Bihar", aliases: ["aiims patna", "aims patna", "एम्स पटना", "पटना एम्स"] },
-  { name: "IGIMS Patna", state: "Bihar", aliases: ["igims patna", "igims", "आईजीआईएमएस"] },
-  { name: "KGMU Lucknow", state: "Uttar Pradesh", aliases: ["kgmu lucknow", "kgmu", "केजीएमयू", "king george"] },
-  { name: "SGPGI Lucknow", state: "Uttar Pradesh", aliases: ["sgpgi lucknow", "sgpgi", "एसजीपीजीआई", "sanjay gandhi"] },
+  { name: "AIIMS New Delhi", state: "Delhi", aliases: ["aiims new delhi", "aiims delhi", "aims delhi", "एम्स दिल्ली", "दिल्ली एम्स", "எய்ம்ஸ் டெல்லி", "ডিল্লি এইমস", "দিল্লি এইমস", "एम्स नई दिल्ली", "एम्स न्यू दिल्ली", "आईएमएस दिल्ली", "आइम्स दिल्ली", "ऐम्स दिल्ली", "ए आई आई एम एस दिल्ली"] },
+  { name: "Safdarjung", state: "Delhi", aliases: ["safdarjung", "safdarjang", "सफदरजंग", "सफ़दरजंग", "सफदर जंग", "सफ़दर जंग", "सफदरगंज", "safdar jung", "वीएमएमसी", "vmmc"] },
+  { name: "AIIMS Patna", state: "Bihar", aliases: ["aiims patna", "aims patna", "एम्स पटना", "पटना एम्स", "आईएमएस पटना", "आइम्स पटना", "ऐम्स पटना", "पटना आईएमएस"] },
+  { name: "IGIMS Patna", state: "Bihar", aliases: ["igims patna", "igims", "आईजीआईएमएस", "आई जी आई एम एस", "आईजीम्स", "आईजीएमएस", "इगिम्स", "आईजीआईएमएस पटना", "इंदिरा गांधी", "इंदिरा गाँधी", "indira gandhi", "इग्म्स", "आइजीम्स", "आईजीम्स", "आई जी एम एस", "इगिम्स पटना", "igms"] },
+  { name: "KGMU Lucknow", state: "Uttar Pradesh", aliases: ["kgmu lucknow", "kgmu", "केजीएमयू", "king george", "के जी एम यू", "केजीएमसी", "किंग जॉर्ज", "किंग जार्ज", "मेडिकल कॉलेज लखनऊ", "king george medical"] },
+  { name: "SGPGI Lucknow", state: "Uttar Pradesh", aliases: ["sgpgi lucknow", "sgpgi", "एसजीपीजीआई", "sanjay gandhi", "एस जी पी जी आई", "पीजीआई लखनऊ", "लखनऊ पीजीआई", "संजय गांधी", "संजय गाँधी", "पीजीआई", "pgi lucknow", "pgi"] },
 ];
 
 const states = {
-  Delhi: ["delhi", "dilli", "दिल्ली", "டெல்லி", "দিল্লি"],
-  Bihar: ["bihar", "patna", "बिहार", "पटना", "பாட்னா", "পাটনা"],
-  "Uttar Pradesh": ["uttar pradesh", "up", "lucknow", "lakhnau", "उत्तर प्रदेश", "लखनऊ", "லக்னோ", "লখনউ"],
+  Delhi: ["delhi", "dilli", "दिल्ली", "டெல்லி", "দিল্লি", "देहली", "नई दिल्ली", "new delhi"],
+  Bihar: ["bihar", "patna", "बिहार", "पटना", "பாட்னா", "পাটনা", "बिहार में"],
+  "Uttar Pradesh": ["uttar pradesh", "up", "lucknow", "lakhnau", "उत्तर प्रदेश", "लखनऊ", "லக்னோ", "লখনউ", "यूपी", "यू पी", "लखनउ"],
 };
 
 const departments = {
-  "General Medicine": ["general medicine", "general physician", "fever", "bukhar", "बुखार", "जनरल मेडिसिन", "जनरल", "फीवर", "बुखार का डॉक्टर", "जनरल फिजिशियन"],
-  Orthopaedics: ["orthopaedics", "orthopedics", "orthopedic", "orthopaedic", "haddi", "hadi", "bone", "bone doctor", "हड्डी", "हडी", "हड्डी का डॉक्टर", "ऑर्थोपेडिक", "आर्थोपेडिक", "ऑर्थो", "ओर्थोपेडिक", "बोन", "बोन डॉक्टर", "हड्डियों", "எலும்பு", "হাড়", "হাড়"],
-  Cardiology: ["cardiology", "cardiac", "heart", "dil", "दिल", "हार्ट", "कार्डियोलॉजी", "दिल का डॉक्टर", "হৃদরোগ", "இதயம்"],
-  ENT: ["ent", "kaan", "ear", "gala", "naak", "कान", "गला", "नाक", "ईएनटी", "गले", "कान नाक गला"],
-  Eye: ["eye", "ophthalmology", "aankh", "ankh", "आंख", "आँख", "आई", "आंखों", "आँखों", "आई डॉक्टर", "চোখ", "கண்"],
-  Skin: ["skin", "dermatology", "twacha", "त्वचा", "स्किन", "चमड़ी", "चमड़ा", "চর্ম", "தோல்"],
-  Paediatrics: ["paediatrics", "pediatrics", "pediatric", "child specialist", "bachchon", "bachcha", "बच्चे", "बच्चों", "बच्चा", "बच्चों का डॉक्टर", "पीडियाट्रिक", "चाइल्ड"],
-  Gynaecology: ["gynaecology", "gynecology", "gynaecologist", "gynecologist", "स्त्री रोग", "गायनी", "गाइनी", "गायनेकोलॉजी", "लेडी डॉक्टर", "gyno", "gynae"],
+  "General Medicine": ["general medicine", "general physician", "physician", "medicine", "fever", "bukhar", "बुखार", "जनरल मेडिसिन", "जनरल", "जेनरल", "जेनेरल", "मेडिसिन", "मेडिसीन", "फिजिशियन", "फ़िज़िशियन", "फिजीशियन", "सामान्य", "सामान्य चिकित्सा", "फीवर", "खांसी", "खाँसी", "जुकाम", "सर्दी", "शुगर", "डायबिटीज", "डायबिटीज़", "मधुमेह", "बीपी", "ब्लड प्रेशर", "कमजोरी", "कमज़ोरी", "पेट दर्द", "उल्टी", "दस्त", "पूरे शरीर", "जनरल ओपीडी", "मेडिसिन ओपीडी", "अंदरूनी", "अंदरूनी बीमारी", "आम बीमारी", "नॉर्मल डॉक्टर", "सब बीमारी", "मेडिसिन वाला", "फैमिली डॉक्टर"],
+  Orthopaedics: ["orthopaedics", "orthopedics", "orthopedic", "orthopaedic", "ortho", "haddi", "hadi", "bone", "bone doctor", "joint", "knee", "back pain", "हड्डी", "हडी", "हड्डियों", "हड्डियां", "हड्डियाँ", "हड्डी का डॉक्टर", "हड्डी रोग", "ऑर्थोपेडिक", "ऑर्थोपेडिक्स", "आर्थोपेडिक", "ऑर्थो", "आर्थो", "ओर्थोपेडिक", "बोन", "बोन डॉक्टर", "जोड़", "जोड़ों", "जोड़ों", "घुटना", "घुटने", "घुटनों", "कमर", "कमर दर्द", "पीठ", "पीठ दर्द", "फ्रैक्चर", "फ्रेक्चर", "मोच", "कंधा", "कंधे", "रीढ़", "रीढ", "गठिया", "எலும்பு", "எலும்பு மருத்துவர்", "হাড়", "হাড়ের ডাক্তার", "ఎముక", "हाड", "അസ്ഥി", "जॉइंट", "ज्वाइंट", "जोड़ों का दर्द"],
+  Cardiology: ["cardiology", "cardiac", "cardio", "cardiologist", "heart", "dil", "दिल", "हार्ट", "कार्डियोलॉजी", "कार्डियोलोजी", "कार्डियोलॉजिस्ट", "कार्डियक", "कार्डियो", "दिल का डॉक्टर", "हृदय", "ह्रदय", "हृदय रोग", "सीने", "सीने में दर्द", "छाती", "छाती में दर्द", "धड़कन", "हार্ট अटैक", "हार्ट अटैक", "হৃদরোগ", "இதயம்", "सीना", "सीना में दर्द", "हृदयरोग"],
+  ENT: ["ent", "e n t", "kaan", "ear", "nose", "throat", "gala", "naak", "कान", "गला", "नाक", "ईएनटी", "ई एन टी", "ई.एन.टी", "गले", "कान नाक गला", "नाक कान गला", "सुनाई", "साइनस", "टॉन्सिल", "नकसीर", "ईयर नोज थ्रोट", "ईयर नोज", "ईयर", "नोज", "थ्रोट"],
+  Eye: ["eye", "eyes", "ophthalmology", "aankh", "ankh", "आंख", "आँख", "आंखों", "आँखों", "आंखें", "आँखें", "आई डॉक्टर", "आई स्पेशलिस्ट", "आई ओपीडी", "आई विभाग", "नेत्र", "नेत्र रोग", "चश्मा", "चश्मे", "मोतियाबिंद", "ऑप्थल्मोलॉजी", "ऑप्थैल्मोलॉजी", "नज़र", "नजर", "धुंधला", "চোখ", "கண்", "आई डिपार्टमेंट", "नेत्र विशेषज्ञ", "eye department", "आय डॉक्टर", "आय डिपार्टमेंट"],
+  Skin: ["skin", "dermatology", "dermatologist", "twacha", "त्वचा", "स्किन", "चमड़ी", "चमड़ा", "चमड़े", "चमड़ी", "खाल", "चर्म", "चर्म रोग", "डर्मेटोलॉजी", "डर्मेटोलॉजिस्ट", "डर्मा", "खुजली", "दाने", "दाद", "फुंसी", "एग्जिमा", "एक्जिमा", "फफोले", "मुंहासे", "চর্ম", "தோல்", "पिंपल", "पिंपल्स", "रैश", "रैशेज", "चकत्ते"],
+  Paediatrics: ["paediatrics", "pediatrics", "pediatric", "child specialist", "child", "baby", "bachchon", "bachcha", "बच्चे", "बच्चों", "बच्चा", "बच्ची", "बच्चों का डॉक्टर", "बाल रोग", "शिशु", "नवजात", "पीडियाट्रिक", "पीडियाट्रिक्स", "पेडियाट्रिक", "पेडियाट्रिक्स", "चाइल्ड", "बेबी", "किड्स", "किड्स स्पेशलिस्ट", "चिल्ड्रन", "चिल्ड्रेन", "बाल चिकित्सक", "बच्चो", "बच्चो का", "बच्चों वाला"],
+  Gynaecology: ["gynaecology", "gynecology", "gynaecologist", "gynecologist", "gyno", "gynae", "स्त्री रोग", "गायनी", "गाइनी", "गायनो", "गाइनो", "गायनोकोलॉजी", "गायनेकोलॉजी", "गाइनेकोलॉजी", "गायनेक", "लेडी डॉक्टर", "लेडीज डॉक्टर", "लेडीज़ डॉक्टर", "लेडीज", "लेडीज़", "महिला रोग", "महिला विभाग", "महिला डॉक्टर", "प्रसूति", "प्रसव", "डिलीवरी", "प्रेग्नेंसी", "प्रेगनेंसी", "गर्भ", "गर्भावस्था", "औरतों", "औरतों वाले", "औरत का डॉक्टर", "फीमेल डॉक्टर", "महावारी", "पीरियड", "फीमेल ओपीडी", "फीमेल डिपार्टमेंट", "महिला ओपीडी", "महिला चिकित्सक", "बच्चेदानी", "माहवारी", "प्रेग्नेंट", "पेट में बच्चे", "पेट में बच्चा", "ladies doctor", "ladies", "लेडीज ओपीडी", "औरत के डॉक्टर", "औरत का"],
 };
 
 const genders = {
-  Male: ["male", "man", "purush", "aadmi", "पुरुष", "मर्द", "मेल", "मैन", "आदमी", "लड़का", "boy", "mard", "gents", "ஆண்", "পুরুষ", "పురుషుడు", "പുരുഷൻ"],
-  Female: ["female", "woman", "mahila", "aurat", "महिला", "औरत", "फीमेल", "फ़ीमेल", "फिमेल", "फीमेंल", "वुमन", "स्त्री", "लड़की", "लेडी", "lady", "girl", "ladies", "stree", "பெண்", "মহিলা", "নারী", "మహిళ", "സ്ത്രീ"],
-  Other: ["other", "anya", "अन्य", "अदर", "ट्रांसजेंडर", "transgender", "மற்றவை", "অন্যান্য"],
+  Male: ["male", "man", "boy", "purush", "aadmi", "mard", "gents", "पुरुष", "मर्द", "मेल", "मैन", "आदमी", "लड़का", "लडका", "जेंट्स", "बेटा", "भाई", "पापा", "पिताजी", "पिता", "दादा", "नाना", "पति", "चाचा", "मामा", "ससुर", "मुंडा", "अंकल", "ஆண்", "পুরুষ", "పురుషుడు", "പുരുഷൻ", "पुरुश", "ladka", "ladke", "लड़के", "मर्दाना"],
+  Female: ["female", "woman", "lady", "girl", "ladies", "mahila", "aurat", "stree", "महिला", "औरत", "फीमेल", "फ़ीमेल", "फिमेल", "फीमेंल", "वुमन", "वूमन", "स्त्री", "लड़की", "लडकी", "लेडी", "लेडीज", "बेटी", "बहन", "मां", "माँ", "मम्मी", "माता", "माताजी", "दादी", "नानी", "पत्नी", "वाइफ", "बहू", "भाभी", "चाची", "मामी", "सास", "कुड़ी", "बाई", "आंटी", "பெண்", "মহিলা", "নারী", "మహిళ", "സ്ത്രീ", "ladki", "लुगाई", "घरवाली", "बीवी", "औरत जात"],
+  Other: ["other", "anya", "transgender", "अन्य", "अदर", "ट्रांसजेंडर", "மற்றவை", "অন্যান্য"],
 };
 const unavailableCities = ["mumbai", "bombay", "kolkata", "calcutta", "chennai", "bengaluru", "bangalore", "hyderabad", "bhopal", "ranchi", "kanpur", "varanasi", "jaipur", "bhubaneswar", "मुंबई", "कोलकाता", "चेन्नई"];
 const dates = ["3 December", "5 December", "8 December"];
 const slots = {
-  Morning: ["morning", "subah", "savere", "सुबह", "सवेरे", "मॉर्निंग", "मोर्निंग", "सुबह का", "सुबह वाला", "காலை", "সকাল", "ఉదయం", "सकाळ", "രാവിലെ"],
-  Afternoon: ["afternoon", "dopahar", "दोपहर", "दुपहर", "आफ्टरनून", "दोपहर का", "दोपहर वाला", "dupahar", "மதியம்", "দুপুর", "మధ్యాహ్నం", "दुपार", "ഉച്ചയ്ക്ക്"],
+  Morning: ["morning", "subah", "savere", "सुबह", "सवेरे", "मॉर्निंग", "मोर्निंग", "सुबह का", "सुबह वाला", "காலை", "সকাল", "ఉదయం", "सकाळ", "രാവിലെ", "सबेरे", "सवेरा", "भोर", "सुबह सुबह", "एएम", "am", "ए एम", "मॉर्निंग में", "मोर्निंग", "सुबहे", "सुबह वाला", "सुबह को"],
+  Afternoon: ["afternoon", "dopahar", "दोपहर", "दुपहर", "आफ्टरनून", "दोपहर का", "दोपहर वाला", "dupahar", "மதியம்", "দুপুর", "మధ్యాహ్నం", "दुपार", "ഉച്ചയ്ക്ക്", "दो पहर", "दुपहर", "दोपहरिया", "दुपहरिया", "आफ्टर नून", "आफ़्टरनून", "पीएम", "pm", "पी एम", "लंच के बाद", "दोपहर में", "डोपहर", "दुपहर वाला", "दोपहर को"],
 };
 const patientFields = ["name", "age", "gender", "mobile", "aadhaar"];
 const fieldNames = {
@@ -91,9 +91,9 @@ const hindiNativeNumbers = [
 const englishSmall = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
 const englishTens = "twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
 const ordinals = [
-  ["first", "pehla", "pehli", "pahla", "pahli", "पहला", "पहली", "முதல்", "প্রথম"],
-  ["second", "doosra", "doosri", "dusra", "dusri", "दूसरा", "दूसरी", "இரண்டாவது", "দ্বিতীয়"],
-  ["third", "teesra", "teesri", "tisra", "tisri", "तीसरा", "तीसरी", "மூன்றாவது", "তৃতীয়"],
+  ["first", "pehla", "pehli", "pahla", "pahli", "पहला", "पहली", "முதல்", "প্রথম", "फर्स्ट", "फ़र्स्ट", "पहले", "पहिला", "पहिली"],
+  ["second", "doosra", "doosri", "dusra", "dusri", "दूसरा", "दूसरी", "இரண்டாவது", "দ্বিতীয়", "सेकंड", "सेकेंड", "सेकण्ड"],
+  ["third", "teesra", "teesri", "tisra", "tisri", "तीसरा", "तीसरी", "மூன்றாவது", "তৃতীয়", "थर्ड", "तिसरी"],
   ["fourth", "chautha", "chauthi", "चौथा", "चौथी"],
   ["fifth", "paanchva", "paanchwa", "paanchvi", "पाँचवाँ", "पांचवां", "पाँचवीं"],
   ["sixth", "chhatha", "chhathi", "छठा", "छठी"],
@@ -116,10 +116,36 @@ function contains(text, term) {
   return ` ${text} `.includes(` ${query} `);
 }
 
+
+const departmentStems = [
+  [/^(ऑर्थो|आर्थो|अर्थो|ओर्थो|ऑर्थ|ortho)/u, "ऑर्थोपेडिक"],
+  [/^(गायन|गाइन|गायने|गाइने|gyn)/u, "गायनी"],
+  [/^(कार्डिय|cardi)/u, "कार्डियो"],
+  [/^(डर्म|derm)/u, "डर्मा"],
+  [/^(पीडिया|पेडिया|paedia|pedia)/u, "पीडियाट्रिक"],
+  [/^(ऑप्थ|ऑफ्थ|ophth)/u, "नेत्र"],
+  [/^(एंट|ent)$/u, "ईएनटी"],
+  [/^(आंखा|आख|अक्खां|अक्ख|ऑय|ऑई|दृष्टि|आय)$/u, "आंख"],
+  [/^(आंख|आँख)/u, "आंख"],
+  [/^हड्ड/u, "हड्डी"],
+  [/^(हृदय|ह्रदय)/u, "हृदय"],
+  [/^बच्च(?!ेदानी)/u, "बच्चे"],
+  [/^(पेड्या|पीड्या|पेडिअ)/u, "पीडियाट्रिक"],
+  [/^(एन्ट|इएनटी|ईएनटी)$/u, "ईएनटी"],
+];
+function canonDepartment(text) {
+  return text.split(" ").map(w => (departmentStems.find(([re]) => re.test(w)) || [null, w])[1]).join(" ");
+}
 function lookup(text, choices) {
-  return Object.entries(choices)
-    .flatMap(([value, aliases]) => [value, ...aliases].filter(alias => contains(text, alias)).map(alias => ({ value, alias })))
-    .sort((a, b) => b.alias.length - a.alias.length)[0]?.value;
+  const hits = Object.entries(choices)
+    .flatMap(([value, aliases]) => [value, ...aliases].filter(alias => contains(text, alias))
+      .map(alias => ({ value, alias, at: ` ${text} `.lastIndexOf(` ${normalize(alias)}`) })));
+  if (!hits.length) return undefined;
+  const correcting = /(^| )(नहीं|नही|not|nahi|nahin|no)( |$)/u.test(text);
+  if (correcting) return hits.sort((a, b) => b.at - a.at || b.alias.length - a.alias.length)[0].value;
+  const values = new Set(hits.map(h => h.value));
+  const pool = values.size > 1 && values.has("Paediatrics") ? hits.filter(h => h.value !== "Paediatrics") : hits;
+  return pool.sort((a, b) => b.alias.length - a.alias.length)[0].value;
 }
 
 function detectLocale(text, fallback) {
@@ -136,8 +162,8 @@ function parseDigits(text) {
   for (let i = 0; i < pieces.length; i++) {
     const word = pieces[i];
     const next = digitMap.get(pieces[i + 1]) ?? (/^\d$/.test(pieces[i + 1]) ? pieces[i + 1] : "");
-    if (next && ["double", "triple"].includes(word)) {
-      digits.push(next.repeat(word === "double" ? 2 : 3));
+    if (next && ["double", "triple", "डबल", "ट्रिपल"].includes(word)) {
+      digits.push(next.repeat(["double", "डबल"].includes(word) ? 2 : 3));
       i++;
     } else if (/^\d+$/.test(word)) {
       digits.push(word);
@@ -191,11 +217,47 @@ function parseLocation(text, stateHint) {
   const state = lookup(text, states) || stateHint;
   const allHospitals = Object.fromEntries(hospitals.map(item => [item.name, item.aliases]));
   let hospital = lookup(text, allHospitals);
-  if (!hospital && state && ["aiims", "aims", "एम्स", "எய்ம்ஸ்", "এইমস"].some(alias => contains(text, alias))) {
+  if (!hospital && state && ["aiims", "aims", "एम्स", "आईएमएस", "आइम्स", "ऐम्स", "ए आई आई एम एस", "एम्स्", "எய்ம்ஸ்", "এইমস"].some(alias => contains(text, alias))) {
     hospital = hospitals.find(item => item.state === state && item.name.startsWith("AIIMS"))?.name;
   }
   const hospitalState = hospitals.find(item => item.name === hospital)?.state;
-  return { state: hospitalState || state, hospital, department: lookup(text, departments) };
+  return { state: hospitalState || state, hospital, department: lookup(canonDepartment(text), departments) };
+}
+
+
+const fillerWords = new Set("हाँ हां हा जी भैया भइया भाई वो तो अच्छा अरे यार सुनिए सुनो ना ये बस हम हमारे मेरे मेरी उनकी उनके उम्र उमर age umar umr साल वर्ष बरस ईयर ईयर्स इयर्स इयर ओल्ड year years old के की का है हैं हो था थी है। saal hai ka ki ke ji haan एज मरीज मरीज़ पेशेंट patient प्लस plus".split(" "));
+const devEnglish = { "वन": "one", "टू": "two", "थ्री": "three", "फोर": "four", "फ़ोर": "four", "फाइव": "five", "सिक्स": "six", "सेवन": "seven", "एट": "eight", "नाइन": "nine", "टेन": "ten", "इलेवन": "eleven", "ट्वेल्व": "twelve", "थर्टीन": "thirteen", "फोर्टीन": "fourteen", "फिफ्टीन": "fifteen", "सिक्सटीन": "sixteen", "सेवनटीन": "seventeen", "एटीन": "eighteen", "नाइनटीन": "nineteen", "ट्वेंटी": "twenty", "थर्टी": "thirty", "फोर्टी": "forty", "फ़ोर्टी": "forty", "फिफ्टी": "fifty", "सिक्सटी": "sixty", "सेवेंटी": "seventy", "सेवनटी": "seventy", "एटी": "eighty", "एइटी": "eighty", "नाइंटी": "ninety", "हंड्रेड": "hundred" };
+function parseAgeLoose(text) {
+  const words = text.split(" ").map(w => devEnglish[w] || w).filter(w => !fillerWords.has(w));
+  const unique = words.filter((w, i) => w !== words[i - 1]);
+  const joined = unique.join(" ");
+  const tIdx = unique.findIndex(w => englishTens.includes(w));
+  if (tIdx >= 0) {
+    const ones = englishSmall.slice(1, 10).indexOf(unique[tIdx + 1]);
+    return String(20 + englishTens.indexOf(unique[tIdx]) * 10 + (ones >= 0 ? ones + 1 : 0));
+  }
+  const bare = w => w.replace(/[ंँ]/gu, "");
+  const native = hindiNativeNumbers.map(bare);
+  const nums = unique.map(w => native.indexOf(bare(w))).filter(n => n >= 0);
+  if (nums.length === 2 && nums[0] % 10 === 0 && nums[0] >= 20 && nums[1] < 10) return String(nums[0] + nums[1]);
+  for (const candidate of [joined, ...unique]) {
+    const v = parseAge(candidate);
+    if (v) return v;
+  }
+  if (nums.length === 1) return String(nums[0]);
+  return "";
+}
+function parseFixedDigits(text, size) {
+  const cleaned = text
+    .replace(/(आखिरी|आख़िरी|आखरी|अंतिम|लास्ट|last)\s+(\S+\s+)?(अंक|डिजिट|डिजिट्स|digit|digits|नंबर|number)/gu, " ")
+    .replace(/(\S+)\s+(अंक|डिजिट्स|डिजिट|digits)(\s|$)/gu, (m, w, unit, end) => (/^\d+$/.test(w) && w.length >= size ? m : " ") );
+  const exact = cleaned.match(new RegExp(`(?:^|\\D)(\\d{${size}})(?:\\D|$)`, "u"));
+  const digits = parseDigits(cleaned);
+  if (digits.length === size) return digits;
+  if (exact) return exact[1];
+  if (digits.length === 2 * size && digits.slice(0, size) === digits.slice(size)) return digits.slice(0, size);
+  if (digits.length > size && digits.endsWith(digits.slice(-size)) && digits.slice(0, digits.length - size).length < size) return digits.slice(-size);
+  return digits;
 }
 
 // Replace window.voisevaInterpreter to plug in another transcript interpreter.
@@ -222,16 +284,23 @@ function interpretTranscript(raw, { field, locale = "hi-IN", state, confirming =
   const negative = ["no", "nope", "nahi", "nahin", "nai", "na", "galat hai", "wrong", "नहीं", "नही", "ना", "गलत है", "இல்லை", "না", "లేదు", "नको", "ഇല്ല", "नहीं जी", "नही जी", "जी नहीं", "न", "नो", "गलत", "galat", "nahi ji"];
   const positive = ["yes", "haan", "han", "ha", "haa", "hawa", "sahi", "theek hai", "thik hai", "okay", "ok", "correct", "हाँ", "हां", "सही", "ठीक है", "சரி", "ஆம்", "aamanga", "হ্যাঁ", "ঠিক আছে", "అవును", "हो", "അതെ", "हा", "हाँ जी", "हां जी", "हा जी", "जी", "जी हाँ", "जी हां", "जी हा", "हाँ हाँ", "हां हां", "ठीक", "सही है", "बिल्कुल", "ओके", "यस", "ha ji", "haan ji", "ji haan", "ji", "bilkul"];
   const isReply = terms => terms.some(term => text === normalize(term) || text.startsWith(normalize(term) + " "));
-  if (isReply(negative)) return result("no");
+  const tokens = text.split(" ");
+  const negWords = new Set(["नहीं", "नही", "नई", "गलत", "ग़लत", "रॉन्ग", "रोंग", "wrong", "no", "nope", "nahi", "nahin", "galat", "नो", "मत", "नाही", "गलती", "नहिं", "नहीँ"]);
+  const posWords = new Set(["हाँ", "हां", "हा", "हाँजी", "जी", "सही", "ठीक", "ओके", "ओक", "बिल्कुल", "बिलकुल", "करेक्ट", "कॉरेक्ट", "यस", "haan", "han", "ha", "haa", "ji", "sahi", "theek", "thik", "ok", "okay", "yes", "correct", "bilkul", "हम्म", "चलेगा", "हो", "येस", "राइट", "right"]);
+  const bookPhrases = ["बुक", "कर दो", "कर दीजिए", "कर दीजिये", "कर दें", "कर दे", "करो", "करा दो", "कर देना", "book", "kar do", "kar dijiye", "हो जाए", "चलेगा", "आगे बढ़ो", "आगे बढ़िए"];
+  const asking = !field || confirming || field === "review";
+  const saysNo = tokens.some(w => negWords.has(w)) || ["ना", "न"].includes(tokens[0]);
+  if (asking && saysNo) return result("no");
+  if (!asking && negative.some(term => text === normalize(term))) return result("no");
   if (field === "review") {
     const consent = ["yes", "yes please", "haan", "haan ji", "han", "ha", "haa", "hawa", "हाँ", "हाँ जी", "हां", "ஆம்", "சரி", "হ্যাঁ", "অবশ্যই", "అవును", "हो", "അതെ", "हा", "हा जी", "जी हाँ", "जी हां", "जी", "हाँ हाँ", "ओके", "यस", "बिल्कुल", "ji haan", "bilkul"];
-    return result(consent.includes(text) ? "yes" : "unknown", { query: text });
+    return result(consent.includes(text) || tokens.some(w => posWords.has(w)) || bookPhrases.some(p => contains(text, p)) ? "yes" : "unknown", { query: text });
   }
-  if (isReply(positive) && (!field || confirming)) return result("yes");
+  if ((!field || confirming) && (isReply(positive) || tokens.some(w => posWords.has(w)))) return result("yes");
 
   if (["location", "state", "hospital"].includes(field)) {
     const found = parseLocation(text, field === "state" ? undefined : state);
-    const aiims = matching(["aiims", "aims", "एम्स", "எய்ம்ஸ்", "এইমস"]);
+    const aiims = matching(["aiims", "aims", "एम्स", "आईएमएस", "आइम्स", "ऐम्स", "ए आई आई एम एस", "एम्स्", "எய்ம்ஸ்", "এইমস"]);
     if (field === "location") {
       const knownUnavailable = matching(unavailableCities);
       const genericRequest = Boolean(found.department)
@@ -246,18 +315,23 @@ function interpretTranscript(raw, { field, locale = "hi-IN", state, confirming =
   }
 
   let value;
-  if (field === "department") value = lookup(text, departments);
+  if (field === "department") value = lookup(canonDepartment(text), departments);
   if (field === "gender") value = lookup(text, genders);
   if (field === "slot") value = lookup(text, slots);
   if (field === "date") {
-    const words = text.split(" ");
+    if (/(^| )(आखिरी|आख़िरी|आखरी|अंतिम|लास्ट|last|aakhri|akhiri)( |$)/u.test(text)) return result("value", { value: dates.at(-1) });
+    if (/(^| )(बीच|बीचवाली|बीच वाली|मिडिल|middle|beech)( |$)/u.test(text)) return result("value", { value: dates[1] });
+    const words = text.replace(/(दे|कर|दिला|लगा|बता|दिलवा)\s+दो/gu, " ").replace(/(\d{1,2})(st|nd|rd|th)\b/gu, "$1").split(" ");
+    const hindiDay = { "तीसरी": 3, "पांचवे": 5, "पाँचवे": 5, "पांचवें": 5, "पाँचवें": 5, "पांचवी": 5, "पाँचवीं": 5, "आठवी": 8, "आठवीं": 8, "आठवें": 8, "आठवे": 8 };
+    const hd = words.map(w => hindiDay[w]).find(Boolean);
+    if (hd && dates.some(d => d.startsWith(hd + " "))) return result("value", { value: dates.find(d => d.startsWith(hd + " ")) });
     const number = words.find(word => /^\d{1,2}$/.test(word) || digitMap.has(word));
     const digit = number ? Number(digitMap.get(number) ?? number) : NaN;
     const explicitOption = matching(["option", "vikalp", "विकल्प"]);
     value = dates[position] || (explicitOption ? dates[digit - 1] : dates.find(date => date.startsWith(digit + " ")) || dates[digit - 1]);
   }
-  if (field === "age") value = parseAge(text);
-  if (["mobile", "aadhaar", "otp"].includes(field)) value = parseDigits(text);
+  if (field === "age") value = parseAgeLoose(text) || parseAge(text);
+  if (["mobile", "aadhaar", "otp"].includes(field)) value = parseFixedDigits(text, { mobile: 10, aadhaar: 4, otp: 6 }[field]);
   if (field === "name" && !/\d/.test(text)) {
     const name = String(raw).trim().replace(/^(?:(?:patient(?:'s)? name|name|naam|nam|नाम|பெயர்|নাম)\s*(?:is\b\s*)?[:\-]?\s+|(?:பெயர்|নাম)\s*)/iu, "")
       .replace(/\s+(?:hai|है)[.!।]?$/iu, "").replace(/[.!।]+$/u, "").trim();
