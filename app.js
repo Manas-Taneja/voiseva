@@ -613,6 +613,8 @@ function stopListening() {
 function armSilence() {
   clearTimeout(timer);
   timer = setTimeout(() => {
+    // If speech was already heard, stop gracefully so it still gets processed.
+    if (recognition && transcript) { recognition.stop(); return; }
     stopListening();
     show();
   }, 8000);
@@ -628,8 +630,10 @@ function blockMic() {
 function listen() {
   if (micBlocked || field === "booked") return;
   if (recognition) {
-    stopListening();
-    $("voice-status").textContent = "Ready to help";
+    // Second tap = "I'm done talking": stop() (not abort) so Chrome still delivers the final result.
+    clearTimeout(timer);
+    recognition.stop();
+    $("voice-status").textContent = "Processing…";
     return;
   }
   const API = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -648,6 +652,8 @@ function listen() {
   transcript = "";
   confidence = null;
   updateCaptions();
+  let routed = false;
+  let lastHeard = "";
   armSilence();
 
   session.onspeechstart = () => {
@@ -657,7 +663,9 @@ function listen() {
     if (recognition !== session) return;
     const result = event.results[event.resultIndex];
     const heard = result[0].transcript;
+    lastHeard = heard;
     if (result.isFinal) {
+      routed = true;
       route(heard, { source: "speech", confidence: result[0].confidence });
     } else {
       armSilence();
@@ -682,6 +690,15 @@ function listen() {
   session.onend = () => {
     if (recognition !== session) return;
     recognition = null;
+    clearTimeout(timer);
+    if (!routed && lastHeard) {
+      // Chrome ended without a final result; use the last interim transcript.
+      routed = true;
+      $("mic").setAttribute("aria-pressed", "false");
+      $("mic").setAttribute("aria-label", "Start listening");
+      route(lastHeard, { source: "speech", confidence: null });
+      return;
+    }
     waiting = true;
     $("mic").setAttribute("aria-pressed", "false");
     $("mic").setAttribute("aria-label", "Start listening");
