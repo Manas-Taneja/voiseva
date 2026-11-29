@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>VoiSeva · Pitch deck · Build for Bharat</title>
+<style>
+  @page { size: 297mm 167mm; margin: 0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Helvetica Neue", Arial, "Noto Sans Devanagari", sans-serif; color: #1a1d2b; }
+  section { width: 297mm; height: 167mm; padding: 14mm 18mm; page-break-after: always; position: relative; overflow: hidden; }
+  section:last-child { page-break-after: auto; }
+  .kicker { font-size: 9pt; letter-spacing: .08em; text-transform: uppercase; color: #2b3fb8; font-weight: 700; margin: 0 0 3mm; }
+  h1 { font-size: 30pt; margin: 0 0 5mm; line-height: 1.1; }
+  h2 { font-size: 21pt; margin: 0 0 6mm; line-height: 1.15; }
+  p, li { font-size: 11.5pt; line-height: 1.45; }
+  ul, ol { margin: 0; padding-left: 6mm; }
+  li { margin-bottom: 2mm; }
+  table { border-collapse: collapse; width: 100%; font-size: 10pt; }
+  th, td { text-align: left; vertical-align: top; padding: 2mm 3mm; border-bottom: 1px solid #dfe2ec; }
+  th { color: #2b3fb8; font-size: 9pt; text-transform: uppercase; letter-spacing: .04em; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10mm; }
+  .big { font-size: 26pt; font-weight: 800; color: #2b3fb8; line-height: 1; }
+  .stat p { margin: 1mm 0 5mm; font-size: 10.5pt; }
+  .quote { background: #eef1fb; border-left: 4px solid #2b3fb8; padding: 4mm 5mm; font-size: 12pt; margin: 4mm 0; }
+  .src { position: absolute; bottom: 7mm; left: 18mm; right: 18mm; font-size: 7.5pt; color: #6b7083; line-height: 1.35; }
+  .title { background: #1f2a7a; color: #fff; }
+  .title h1 { font-size: 44pt; margin-top: 22mm; }
+  .title p { font-size: 15pt; max-width: 210mm; }
+  .title .kicker { color: #b8c3ff; }
+</style>
+</head>
+<body>
+
+<section class="title">
+  <p class="kicker">Build for Bharat · Round 2 · Theme: Healthcare access</p>
+  <h1>VoiSeva</h1>
+  <p>Speak to a government website in your own language, and VoiSeva finds the right page, fills the form and reads everything back before it submits.</p>
+  <p style="font-size:11pt;margin-top:18mm">Team BCHS · Manas Taneja, Pratyush Kala, Mani · github.com/Manas-Taneja/voiseva</p>
+</section>
+
+<section>
+  <p class="kicker">The problem</p>
+  <h2>India moved its services online. Many people still can't get through the websites.</h2>
+  <ul>
+    <li>Booking a government hospital OPD slot, checking a PM-Kisan installment, completing KYC, applying for a scholarship: each means several screens of English menus and forms full of official terms.</li>
+    <li>The people who need these services most are often more at home in Hindi, Bhojpuri, Tamil or Bengali than in English, have low literacy or weak eyesight, or are elderly.</li>
+    <li>So they pay a cyber café or agent to do it, and hand over their Aadhaar and phone number to a stranger, or travel to queue at a counter and lose a day's work.</li>
+    <li>For a patient on long treatment, this repeats every few weeks for each follow-up booking.</li>
+  </ul>
+  <div class="quote">Owning a smartphone is no longer the barrier. Reading, finding and typing on a website built in English is.</div>
+</section>
+
+<section>
+  <p class="kicker">Who we start with</p>
+  <h2>Families booking OPD appointments at government hospitals</h2>
+  <div class="cols">
+    <div>
+      <ul>
+        <li>AIIMS New Delhi alone sees around 15,000 outpatients a day, by its Medical Superintendent's account.</li>
+        <li>Booking through the government's Online Registration System (ORS) means choosing a state, hospital and department, then entering Aadhaar or a mobile number, an OTP, patient details and a date.</li>
+        <li>Often a son or daughter books for a parent from another town. Elderly and visually impaired patients can't read the small English pages at all.</li>
+      </ul>
+    </div>
+    <div>
+      <p><b>A typical user today</b></p>
+      <p>A son in a Bihar village can't get through the ORS portal for his father's orthopaedics visit. He either pays a cyber café and hands over his father's Aadhaar, or travels to Delhi to queue at the registration counter at dawn.</p>
+      <p><b>With VoiSeva</b></p>
+      <p>He says one sentence in Hindi on his own phone and books in about five minutes.</p>
+    </div>
+  </div>
+  <p class="src">Source: The Tribune, "Why hundreds sleep outside AIIMS at night" (tribuneindia.com), quoting the AIIMS Medical Superintendent; AIIMS's annual-report basis gives lower daily figures depending on what is counted.</p>
+</section>
+
+<section>
+  <p class="kicker">The product</p>
+  <h2>One sentence in, a booked appointment out</h2>
+  <ol>
+    <li>VoiSeva notices a long English form and offers help on its own: "Main form bharne mein madad kar sakta hoon. Boliye, kya karna hai?"</li>
+    <li>The user says: "Papa ke liye AIIMS Delhi mein haddi ke doctor ka appointment chahiye."</li>
+    <li>VoiSeva fills State = Delhi, Hospital = AIIMS New Delhi, Department = Orthopaedics, and asks: "AIIMS Delhi, haddi ka vibhag. Sahi hai?"</li>
+    <li>It asks for one detail at a time in Hindi (name, age, gender, mobile, last 4 Aadhaar digits, OTP) and reads each one back. "Nahi" or "galat hai" re-asks only that field.</li>
+    <li>It reads out the available dates and slots; the user picks by voice ("paanch wali", "subah").</li>
+    <li>It reads the summary back and books only after a spoken "haan", then speaks the booking ID and offers a WhatsApp share.</li>
+  </ol>
+  <p>The same flow works for navigation and status checks: "PM-Kisan ka status dekhna hai" goes to the status page and reads the result aloud.</p>
+</section>
+
+<section>
+  <p class="kicker">Why voice comes first</p>
+  <h2>The user knows exactly what they want. The website makes them translate it into fifteen English fields.</h2>
+  <ul>
+    <li>Speaking removes that translation step. The user never needs to read the form or find the right box.</li>
+    <li>Dictation alone does not solve this: it types words into whichever box is selected, and the user still has to find the right box. VoiSeva understands the goal, moves through the site and talks back.</li>
+    <li>Voice also serves people a screen excludes: elderly users, low-literacy users and visually impaired users, who hear every step and every value read back.</li>
+    <li>Indians already speak to their phones: voice notes on WhatsApp are part of daily life, and most mix English words into Hindi ("appointment", "OPD", "date"). VoiSeva accepts that mixed speech as it is spoken.</li>
+  </ul>
+</section>
+
+<section>
+  <p class="kicker">What works today</p>
+  <h2>A working prototype, tested with real Hindi speech in Chrome</h2>
+  <div class="cols">
+    <ul>
+      <li>End-to-end OPD booking on a mock ORS-style portal: 4 steps, 11 fields, by voice.</li>
+      <li>Hindi by default, plus English, Tamil, Telugu, Bengali, Marathi and Malayalam; Hinglish within one sentence.</li>
+      <li>Understands what Chrome actually writes: Devanagari text, English words in Devanagari (मेल, फीमेल, मॉर्निंग), and numbers that arrive in pieces ("123" … "4").</li>
+      <li>Reads every value back; fix one field or one digit by voice ("teesra number 7 hai").</li>
+    </ul>
+    <ul>
+      <li>Error handling: noise, silence, no match (reads the 3 closest options), wrong OTP, mic blocked (switches to tap and keypad).</li>
+      <li>Privacy: Aadhaar, OTP and mobile stay in page memory for the session only; OTP and Aadhaar are never read aloud in the summary.</li>
+      <li>Runs with docker compose up, no API keys needed.</li>
+      <li>Next: a page reader that maps any portal's menus and forms on the fly, so the same flow works on sites we have not seen before.</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <p class="kicker">Addressable market</p>
+  <h2>Hundreds of millions of users, and a network of operators that already serves them</h2>
+  <div class="cols">
+    <div class="stat">
+      <div class="big">958 million</div><p>active internet users in India in 2025; 548 million of them rural, growing almost four times faster than urban.</p>
+      <div class="big">98%</div><p>of Indian internet users accessed the internet in Indic languages (2024).</p>
+      <div class="big">5.67 lakh</div><p>functional Common Service Centres (October 2025), 4.41 lakh at gram panchayat level: the operators who fill forms for citizens today.</p>
+    </div>
+    <div>
+      <p><b>Who pays</b></p>
+      <p>Citizens use VoiSeva free. Cyber café and CSC operators pay a subscription, because speaking a customer's details is faster than typing them across several screens, so each operator serves more people a day.</p>
+      <p><b>Operator market (our planning assumption)</b></p>
+      <p>At ₹199 per operator per month, the 5.67 lakh CSCs alone are a ₹135 crore a year market. Reaching 1% of them in year one is about ₹1.35 crore a year, before private cyber cafés or any government licensing.</p>
+    </div>
+  </div>
+  <p class="src">Sources: IAMAI–Kantar "Internet in India 2025" (via YourStory, Jan 2026) and the 2024 edition (via Business Standard, Jan 2025); Press Information Bureau release on CSCs, Dec 2025 (negd.gov.in). ₹199/month is our assumption, to be validated in the pilot.</p>
+</section>
+
+<section>
+  <p class="kicker">Third-party dependencies</p>
+  <h2>What VoiSeva relies on, what it costs, and what could break</h2>
+  <table>
+    <tr><th>Dependency</th><th>Used for</th><th>Cost</th><th>Availability risk and fallback</th></tr>
+    <tr><td>Browser Web Speech API (Chrome)</td><td>Speech-to-text and text-to-speech in the prototype</td><td>Free</td><td>Chrome-only in practice; sends audio to Google's servers; quality varies by accent. Fallback: swap in a hosted Indic speech model below.</td></tr>
+    <tr><td>Wispr Flow speech model</td><td>Preferred speech layer, given its strength with Hinglish and code-switching</td><td>Consumer plan in India: ₹320 per user per month (annual); we found no public developer API</td><td>Depends on Wispr offering an API or partnership. Fallback: Sarvam or Chrome.</td></tr>
+    <tr><td>Sarvam AI speech-to-text</td><td>Hosted Indic speech recognition</td><td>About ₹30 per hour of audio (published rate); a 5-minute booking costs about ₹2.50</td><td>Vendor pricing or terms may change. Fallback: Chrome, Wispr Flow.</td></tr>
+    <tr><td>Language model (optional, next version)</td><td>Reading unfamiliar pages and mapping speech to fields on sites we have not seen</td><td>Per-call API cost; to be measured per booking in the pilot</td><td>Outages and latency. The current offline interpreter keeps working for known portals.</td></tr>
+    <tr><td>Government portals (ORS, PM-Kisan, IRCTC)</td><td>The sites VoiSeva navigates</td><td>Free to use</td><td>CAPTCHAs, layout changes, or blocking automated input. On a CAPTCHA, the user completes that one step while VoiSeva guides by voice.</td></tr>
+  </table>
+  <p class="src">Sources: Sarvam API pricing (docs.sarvam.ai/api/getting-started/pricing); Wispr Flow India pricing (wisprflow.ai/india). Cost per booking assumes about 5 minutes of audio.</p>
+</section>
+
+<section>
+  <p class="kicker">Risks</p>
+  <h2>The main risk is speech recognition on Indian speech</h2>
+  <ul>
+    <li><b>Speech recognition.</b> People switch languages mid-sentence, accents change from district to district, rooms are noisy, and names, numbers and short replies like "haan" are easy to mishear. VoiSeva reads every value back, lets the user fix a single field or digit by voice, and keeps a tap-and-keypad fallback on screen. Integrating better speech models, such as Wispr Flow's, will cut mishearing further.</li>
+    <li><b>Trust.</b> Users have to trust a new app with Aadhaar and OTPs. VoiSeva keeps them on the phone for the session only, never stores them, and never reads them aloud in the summary.</li>
+    <li><b>Portals we don't control.</b> CAPTCHAs and anti-automation measures can stop a step; there the user completes it with voice guidance.</li>
+    <li><b>Wrong submissions.</b> Nothing is submitted without a full spoken read-back and an explicit "haan" or a tap on Book.</li>
+  </ul>
+</section>
+
+<section>
+  <p class="kicker">Go-to-market plan</p>
+  <h2>Start where people already go for help: the cyber café next to the hospital</h2>
+  <ol>
+    <li><b>Weeks 1–6, pilot:</b> 100 users and 5 cyber café or CSC operators near two government hospitals, booking OPD appointments by voice.</li>
+    <li><b>Success means:</b> over 70% of users finish a booking without help, a booking takes under 5 minutes, 40% return for a second task on their own within 30 days, wrong bookings stay under 2%, and operators are still paying after week 4.</li>
+    <li><b>Months 2–6, operators:</b> sell the operator subscription through CSC and cyber café networks in Hindi-speaking states; add PM-Kisan, KYC and scholarship flows.</li>
+    <li><b>Months 6–12, portals:</b> offer departments a one-line script tag that makes their portal voice-navigable, starting with hospital ORS pages, so citizens get VoiSeva without installing anything.</li>
+  </ol>
+</section>
+
+<section>
+  <p class="kicker">Team</p>
+  <h2>Team BCHS</h2>
+  <ul>
+    <li><b>Manas Taneja:</b> electrical engineer turned AI engineer; led engineering at Native AI; built RIA, a legal work tool for an IP firm; runs SORT, an AI product agency. Has moved a family contracting firm's accounts from Tally onto an ERP, so has seen first-hand how much work dies between the person and the form.</li>
+    <li><b>Pratyush Kala:</b> [role and background]</li>
+    <li><b>Mani:</b> [role and background]</li>
+  </ul>
+  <p style="margin-top:8mm">Code: github.com/Manas-Taneja/voiseva · Demo video: [YouTube link]</p>
+</section>
+
+</body>
+</html>
