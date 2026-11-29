@@ -111,7 +111,7 @@
       <li>Privacy: Aadhaar, OTP and mobile stay in page memory for the session only; OTP and Aadhaar are never read aloud in the summary.</li>
       <li>Runs with docker compose up, no API keys needed.</li>
       <li>Optional language model for long or unusual replies, behind a server-side key, with the offline interpreter as fallback.</li>
-      <li>Next: a page reader that maps any portal's menus and forms on the fly, so the same flow works on sites we have not seen before.</li>
+      <li>Next: a privacy-first conversational small language model running on the phone, so understanding a reply never needs the network, and a page reader that maps any portal's menus and forms on the fly.</li>
     </ul>
   </div>
 </section>
@@ -155,7 +155,7 @@
   <h2>The main risk is speech recognition on Indian speech</h2>
   <ul>
     <li><b>Speech recognition.</b> People switch languages mid-sentence, accents change from district to district, rooms are noisy, and names, numbers and short replies like "haan" are easy to mishear. VoiSeva reads every value back, lets the user fix a single field or digit by voice, and keeps a tap-and-keypad fallback on screen. Integrating better speech models, such as Wispr Flow's, will cut mishearing further.</li>
-    <li><b>Trust.</b> Users have to trust a new app with Aadhaar and OTPs. VoiSeva keeps them on the phone for the session only, never stores them, and never reads them aloud in the summary.</li>
+    <li><b>Trust and privacy.</b> Users have to trust a new app with Aadhaar and OTPs. VoiSeva keeps them on the phone for the session only, never stores them, never reads them aloud in the summary, and never sends digits to the language model. Today speech recognition uses Chrome's service, which processes audio on Google's servers; the roadmap moves speech recognition and a conversational small language model onto the phone, so a booking can run without sending the user's voice or details anywhere.</li>
     <li><b>Portals we don't control.</b> CAPTCHAs and anti-automation measures can stop a step; there the user completes it with voice guidance.</li>
     <li><b>Wrong submissions.</b> Nothing is submitted without a full spoken read-back and an explicit "haan" or a tap on Book.</li>
   </ul>
