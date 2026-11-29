@@ -58,7 +58,7 @@ const digitWords = [
   "one ek एक ஒன்று ஒன்று এক ఒకటి ഒന്ന്",
   "two do दो இரண்டு দুই రెండు രണ്ട്",
   "three teen tin तीन மூன்று তিন మూడు മൂന്ന്",
-  "four char chaar चार நான்கு চার నాలుగు നാല്",
+  "four for fore char chaar चार फोर फ़ोर நான்கு চার నాలుగు നാല്",
   "five paanch panch पांच पाँच பஞ்ச் ஐந்து পাঁচ అయిదు ఐదు पाच അഞ്ച്",
   "six chhe che chhah chha छह छः छे ஆறு ছয় ఆరు सहा ആറ്",
   "seven saat sat सात ஏழு সাত ఏడు ഏഴ്",

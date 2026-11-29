@@ -141,6 +141,7 @@ function currentQuestion() {
   }
   if (suggestions.length) return combine(message("noMatch"), suggestions.join(", ") + ".");
   if (field === "otp" && partialOtp) return message("moreOtp");
+  if (["mobile", "aadhaar"].includes(field) && partialOtp) return combine([...partialOtp].join(" ") + ".", message("moreDigits"));
   return message(field);
 }
 
@@ -584,14 +585,18 @@ function route(raw, meta = {}) {
   }
   if (result.intent === "value") {
     let value = result.value;
-    if (field === "otp") {
-      if (meta.source === "speech" && value.length < 6) value = partialOtp + value;
-      if (value.length < 6) {
+    if (["mobile", "aadhaar", "otp"].includes(field)) {
+      // Speech often arrives in chunks ("123" ... "4"): keep what we have and ask for the rest.
+      if (value.length < sizes[field]) value = partialOtp + value;
+      if (value.length > 0 && value.length < sizes[field]) {
         partialOtp = value;
         return show();
       }
     }
-    if (["mobile", "aadhaar", "otp"].includes(field) && value.length !== sizes[field]) return noise();
+    if (["mobile", "aadhaar", "otp"].includes(field) && value.length !== sizes[field]) {
+      partialOtp = "";
+      return noise();
+    }
     if (field === "age" && (!/^\d{1,3}$/.test(value) || Number(value) > 120)) return noise();
     return takeValue(field, value);
   }
