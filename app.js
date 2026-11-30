@@ -11,6 +11,16 @@ const stepDescriptions = [
   "Choose an available date and time for your visit.",
 ];
 const sizes = { age: 3, mobile: 10, aadhaar: 4, otp: 6 };
+const micErrors = {
+  "not-allowed": "Microphone access blocked. Check browser and device permissions.",
+  "service-not-allowed": "The browser blocked its speech recognition service.",
+  "audio-capture": "The browser could not capture audio. Check your input device.",
+  network: "Could not reach the speech recognition service.",
+  "local-unavailable": "The on-device speech pack could not start.",
+  "language-not-supported": "Speech recognition is unavailable for this language. Try another language.",
+  unsupported: "Voice input is unavailable in this browser. Try Chrome.",
+  startup: "Could not start speech recognition.",
+};
 const digitLocales = {
   "hi-IN": "शून्य एक दो तीन चार पाँच छह सात आठ नौ",
   "ta-IN": "பூஜ்யம் ஒன்று இரண்டு மூன்று நான்கு ஐந்து ஆறு ஏழு எட்டு ஒன்பது",
@@ -33,7 +43,9 @@ let screen = 1;
 let bookingId = "";
 let failures = 0;
 let manual = false;
-let micBlocked = false;
+let micError = null;
+const localSpeechLanguages = new Set();
+let localSpeechSetup = null;
 let waiting = false;
 let emptyRetries = 0;
 let timer;
@@ -77,7 +89,7 @@ function speak(text) {
   text = speakable(text);
   const version = ++speechVersion;
   const nextTurn = () => {
-    if (voiceTurn && version === speechVersion && !micBlocked && field !== "booked") listen();
+    if (voiceTurn && version === speechVersion && !micError && field !== "booked") listen();
   };
   if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
     nextTurn();
@@ -379,7 +391,9 @@ function appendFallback() {
       panel.append(element("p", {}, "Enter " + fieldNames[key].toLowerCase() + " above and tap Continue."));
     }
   }
-  $("portal-content").append(panel);
+  const previousPanel = $("assist-controls");
+  if (previousPanel) previousPanel.replaceWith(panel);
+  else $("portal-content").append(panel);
 }
 
 function render() {
@@ -399,9 +413,9 @@ function render() {
   appendFallback();
   if (screen === 3) displayOtp(pending?.value || partialOtp || rejectedOtp || values.otp || "");
   $("language").value = locale;
-  $("mic").setAttribute("aria-disabled", String(micBlocked || screen === 6));
+  $("mic").setAttribute("aria-disabled", String(micError === "unsupported" || screen === 6));
   $("tap").hidden = screen >= 5;
-  $("voice-status").textContent = micBlocked ? "Mic unavailable" : recognition ? "Listening…" : waiting ? "Waiting for speech…" : "Ready to help";
+  updateVoiceStatus();
   updateCaptions();
 }
 
@@ -411,6 +425,67 @@ function updateCaptions() {
   $("demo-transcript").textContent = transcript || "—";
   $("demo-language").textContent = languages[locale];
   $("confidence").textContent = confidence == null ? "—" : Math.round(confidence * 100) + "%";
+}
+
+function updateVoiceStatus() {
+  const setup = localSpeechSetup?.language === locale ? localSpeechSetup : null;
+  const setupButton = $("local-speech");
+  setupButton.hidden = field === "booked" || !["available", "downloadable", "downloading"].includes(setup?.status);
+  setupButton.textContent = setup?.status === "available" ? "Use on-device speech" : "Install on-device speech";
+  if (field !== "booked" && setup?.message) {
+    $("voice-status").textContent = setup.message;
+    return;
+  }
+  $("voice-status").textContent = field !== "booked" && micError
+    ? micErrors[micError] + (micError === "unsupported" ? "" : " Tap mic to retry.")
+    : recognition ? "Listening…" : waiting ? "Waiting for speech…" : "Ready to help";
+}
+
+async function checkLocalSpeech() {
+  const API = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (typeof API?.available !== "function" || typeof API.install !== "function" ||
+      !("processLocally" in API.prototype)) return;
+  const setup = { language: locale };
+  localSpeechSetup = setup;
+  try {
+    setup.status = await API.available({ langs: [setup.language], processLocally: true });
+  } catch {
+    setup.status = "unavailable";
+  }
+  if (localSpeechSetup !== setup) return;
+  if (setup.status === "unavailable") {
+    setup.message = micErrors[micError] + " On-device speech is unavailable for " +
+      languages[setup.language] + ". Try another language or use the form.";
+  }
+  updateVoiceStatus();
+}
+
+async function enableLocalSpeech() {
+  const API = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const setup = localSpeechSetup;
+  if (!setup || setup.language !== locale || !["available", "downloadable", "downloading"].includes(setup.status)) return;
+  const needsInstall = setup.status !== "available";
+  setup.status = "installing";
+  setup.message = "Setting up on-device speech for " + languages[setup.language] + "…";
+  updateVoiceStatus();
+  let ready = !needsInstall;
+  if (needsInstall) {
+    try {
+      ready = await API.install({ langs: [setup.language] });
+    } catch {
+      ready = false;
+    }
+  }
+  if (localSpeechSetup !== setup) return;
+  if (ready) {
+    localSpeechLanguages.add(setup.language);
+    setup.status = "ready";
+    setup.message = "On-device speech is ready. Tap the mic to start.";
+  } else {
+    setup.status = "downloadable";
+    setup.message = "Could not install on-device speech. Try again or use the form.";
+  }
+  updateVoiceStatus();
 }
 
 function setField(key, isEdit = false) {
@@ -626,7 +701,7 @@ function stopListening() {
     session.abort();
   }
   $("mic").setAttribute("aria-pressed", "false");
-  $("mic").setAttribute("aria-label", "Start listening");
+  $("mic").setAttribute("aria-label", micError && micError !== "unsupported" ? "Retry microphone" : "Start listening");
 }
 
 function armSilence() {
@@ -639,15 +714,21 @@ function armSilence() {
   }, 8000);
 }
 
-function blockMic() {
+function blockMic(reason) {
+  micError = reason;
+  localSpeechSetup = null;
   stopListening();
-  micBlocked = true;
+  speechVersion++;
+  window.speechSynthesis?.cancel();
   manual = true;
-  show(message("blocked"), { includeQuestion: true });
+  $("mic").setAttribute("aria-disabled", String(reason === "unsupported"));
+  updateVoiceStatus();
+  appendFallback();
+  if (["network", "local-unavailable"].includes(reason)) checkLocalSpeech();
 }
 
 function listen() {
-  if (micBlocked || field === "booked") return;
+  if (field === "booked" || micError === "unsupported") return;
   if (recognition) {
     // Second tap = "I'm done talking": stop() (not abort) so Chrome still delivers the final result.
     clearTimeout(timer);
@@ -656,18 +737,29 @@ function listen() {
     return;
   }
   const API = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!API) return blockMic();
+  if (!API) return blockMic("unsupported");
+  if (localSpeechSetup?.status === "installing") return;
+  localSpeechSetup = null;
+  if (micError) emptyRetries = 0;
+  micError = null;
   speechVersion++;
   window.speechSynthesis?.cancel();
-  const session = new API();
+  let session;
+  try {
+    session = new API();
+  } catch {
+    return blockMic("startup");
+  }
   session.lang = locale;
+  const useLocalSpeech = localSpeechLanguages.has(locale);
+  if (useLocalSpeech) session.processLocally = true;
   session.interimResults = true;
   session.maxAlternatives = 1;
   session.continuous = false;
   recognition = session;
   $("mic").setAttribute("aria-pressed", "true");
   $("mic").setAttribute("aria-label", "Stop listening");
-  $("voice-status").textContent = "Listening…";
+  updateVoiceStatus();
   transcript = "";
   confidence = null;
   updateCaptions();
@@ -698,8 +790,10 @@ function listen() {
   };
   session.onerror = event => {
     if (recognition !== session) return;
-    if (["not-allowed", "service-not-allowed", "audio-capture", "network", "language-not-supported"].includes(event.error)) {
-      blockMic();
+    if (useLocalSpeech && ["service-not-allowed", "language-not-supported", "network"].includes(event.error)) {
+      blockMic("local-unavailable");
+    } else if (Object.hasOwn(micErrors, event.error)) {
+      blockMic(event.error);
     } else if (event.error !== "no-speech" && event.error !== "aborted") {
       stopListening();
       voiceTurn = true;
@@ -720,7 +814,7 @@ function listen() {
     }
     $("mic").setAttribute("aria-pressed", "false");
     $("mic").setAttribute("aria-label", "Start listening");
-    if (!routed && emptyRetries < 1 && !micBlocked && field !== "booked") {
+    if (!routed && emptyRetries < 1 && !micError && field !== "booked") {
       // Nothing heard: listen once more automatically instead of leaving the mic off.
       emptyRetries++;
       listen();
@@ -732,7 +826,7 @@ function listen() {
   try {
     session.start();
   } catch {
-    blockMic();
+    blockMic("startup");
   }
 }
 
@@ -747,7 +841,9 @@ function reset() {
   transcript = "";
   confidence = null;
   manual = false;
-  micBlocked = false;
+  micError = null;
+  localSpeechSetup = null;
+  $("mic").setAttribute("aria-label", "Start listening");
   $("demo-input").value = "";
   show();
 }
@@ -766,7 +862,7 @@ $("demo-form").addEventListener("submit", event => {
 });
 $("demo").addEventListener("click", event => {
   if (event.target.dataset.event === "noise") route("…", { confidence: .2 });
-  if (event.target.dataset.event === "blocked") blockMic();
+  if (event.target.dataset.event === "blocked" && field !== "booked") blockMic("not-allowed");
   if (event.target.dataset.event === "reset") reset();
   if (event.target.dataset.event === "silence" && field !== "booked") {
     stopListening();
@@ -778,11 +874,13 @@ $("demo").addEventListener("click", event => {
 $("language").addEventListener("change", event => {
   stopListening();
   locale = event.target.value;
+  localSpeechSetup = null;
   show();
+  if (["network", "local-unavailable"].includes(micError)) checkLocalSpeech();
 });
 $("tap").addEventListener("click", () => {
   stopListening();
-  manual = !manual || micBlocked;
+  manual = !manual;
   render();
   if ($("tap").getAttribute("aria-expanded") === "true") {
     $("assist-controls").scrollIntoView({ block: "nearest" });
@@ -791,10 +889,11 @@ $("tap").addEventListener("click", () => {
 });
 $("repeat").addEventListener("click", () => {
   stopListening();
-  $("voice-status").textContent = micBlocked ? "Mic unavailable" : "Ready to help";
+  updateVoiceStatus();
   speak(currentSpeech);
 });
 $("mic").addEventListener("click", listen);
+$("local-speech").addEventListener("click", enableLocalSpeech);
 new ResizeObserver(() => {
   document.documentElement.style.setProperty("--dock", document.querySelector(".assistant").offsetHeight + "px");
 }).observe(document.querySelector(".assistant"));

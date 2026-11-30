@@ -101,7 +101,7 @@ h1 span { color: var(--blue); }
 #mic[aria-disabled=true] { opacity: .55; cursor: default; }
 .voice-copy { flex: 1; min-width: 0; }
 .voice-label { display: flex; align-items: center; gap: 7px; font-size: .8rem; color: #e0e8ff; }
-.voice-label > span:first-child { width: 7px; height: 7px; border-radius: 50%; background: #f4bd65; }
+.voice-label > span:first-child { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #f4bd65; }
 #voice-status { border-left: 1px solid #8496bf; padding-left: 7px; }
 #prompt { margin: 5px 0 0; line-height: 1.36; font-size: 1.04rem; font-weight: 620; overflow-wrap: anywhere; }
 #caption { color: #d5e1ff; margin: 4px 0 0; font-size: .82rem; overflow-wrap: anywhere; }
