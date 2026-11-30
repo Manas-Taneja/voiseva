@@ -1,32 +1,40 @@
 # VoiSeva
 
-Speak to a government website, and VoiSeva fills the form for you. This prototype books a mock government hospital OPD appointment entirely by voice, in Hindi, Hinglish, English, Tamil, Telugu, Bengali, Marathi or Malayalam.
+VoiSeva is a voice-first prototype for accessing public services. It demonstrates how someone can book a mock outpatient appointment at a government hospital by speaking, typing, or using the form. The assistant supports Hindi, Hinglish, English, Tamil, Telugu, Bengali, Marathi, and Malayalam, with voice availability depending on the browser and language.
 
-Built for Build for Bharat (Wispr Flow × Scaler), theme: Healthcare access.
+Built for Build for Bharat (Wispr Flow × Scaler) under the **Public infrastructure and civic services** theme.
 
-## Run it
+## Run with Docker
+
+Start Docker, then run this command from the repository root.
 
 ```sh
 docker compose up --build
 ```
 
-Open http://localhost:8080 in Chrome and tap the mic. No `.env` file or API keys are needed: `.env.example` lists the (currently unused) variables. Speech recognition and speech synthesis use Chrome's built-in Web Speech API, and the interpreter runs in the browser.
+Open [localhost:8080](http://localhost:8080) in Chrome and allow microphone access when prompted.
 
-Without Docker, serve the folder with any static server, for example `python3 -m http.server 8000`, and open http://localhost:8000.
+Microphone access requires localhost or HTTPS. For Android over USB, run `adb reverse tcp:8080 tcp:8080` and open [localhost:8080](http://localhost:8080) on the phone.
 
-For an Android phone connected over USB, forward the port with `adb reverse tcp:8080 tcp:8080` and open the same URL on the phone. Microphone access requires a secure context such as localhost or HTTPS.
+For a quick local preview without Docker, serve the folder with any static server. For example, run `python3 -m http.server 8000` from the repository root, then open [localhost:8000](http://localhost:8000). On Windows, use `python` if `python3` is unavailable.
 
 ## Try it by voice
 
-Tap the mic and say: "पापा के लिए एम्स दिल्ली में हड्डी के डॉक्टर का अपॉइंटमेंट चाहिए" ("I need a bone doctor's appointment at AIIMS Delhi for my father"). VoiSeva fills the hospital and department, then asks for each detail in Hindi and reads it back. Answer "हाँ" to confirm or "नहीं" to say it again. The demo OTP is always `123456`.
+Tap the mic, allow microphone access, and say “पापा के लिए एम्स दिल्ली में हड्डी के डॉक्टर का अपॉइंटमेंट चाहिए” (“I need an orthopaedic appointment at AIIMS Delhi for my father”). VoiSeva fills the hospital and department, then asks for patient details in Hindi and reads them back. Answer “हाँ” to confirm or “नहीं” to correct an answer. The demo OTP is `123456`.
+
+If Chrome reports a microphone or speech recognition error, follow the message under **VoiSeva** and tap the mic to retry. When Chrome cannot reach its speech service, the app can offer **Install on-device speech** or **Use on-device speech** for the selected language. After setup, tap the mic again. Availability depends on your Chrome version, device, and language. You can continue in the same booking with **Use form** or **Demo tools → Type instead of speaking**.
 
 ## How it works
 
-Tap the mic to start. After each readback, VoiSeva listens for the next answer. Chrome may require a tap before it will play the opening prompt. The speaker button reads the current prompt aloud. Speech recognition and synthesis depend on Chrome's speech services and installed voices. The interpreter, demo text input and tap controls work offline after the page loads.
+After each readback in voice mode, VoiSeva listens for the next answer. The speaker button reads the current prompt aloud. The interpreter, demo text entry, and form controls run in the browser and work offline once the page loads.
+
+### Speech recognition
+
+The Deepgram-enabled build uses Deepgram when a Deepgram API key is configured. When the key is missing, it falls back to Google speech recognition through Chrome’s Web Speech API. The current `main` checkout uses the Chrome speech path directly.
 
 Open **Demo tools** and enter one line at a time in **Type instead of speaking**. You can also call `window.voiseva.say("Haan")` in the Chrome console. Both use the same transcript pipeline. To change the interpreter, replace `window.voisevaInterpreter(text, context)` with a function that returns the same intent and value shape as the default in `interpreter.js`.
 
-Use sample data. The OTP is always `123456`. The app keeps patient data in page memory and clears it on reset or reload. The WhatsApp link includes only the mock booking ID, hospital, department, date and slot.
+Use sample data. The booking and OTP are simulated. The app keeps form values in page memory and clears them on reset or reload. The WhatsApp link includes the mock booking ID, hospital, department, date, and slot.
 
 ## Happy path
 
@@ -72,5 +80,5 @@ Reset between independent checks. Follow the happy path up to the prompt named i
 | Wrong OTP | At OTP, type `654321`, then `123456`, `Haan` | Says the first code is wrong. Reads the correct code in pairs and moves to dates after confirmation. |
 | Noise | At Aadhaar, tap **Simulate noise** twice. Tap **1**, **2**, **3**, **4** on the number pad, then **Continue**, **Yes, correct**. | Prompts a retry after each failure and shows the pad after the second. |
 | Silence | At any question, tap **Test 8s silence** and wait without input. | Repeats the question once after eight seconds, then leaves the mic ready. |
-| Blocked mic | At OTP, tap **Simulate blocked mic**. Enter **1**, **2**, **3**, **4**, **5**, **6** on the pad, then tap **Continue**, **Yes, correct**, **5 December**, **Morning**, **Book appointment**. | Completes the booking with tap controls. For a real permission check, block the mic in Chrome when prompted. |
+| Blocked mic | At OTP, tap **Simulate blocked mic**. Enter **1**, **2**, **3**, **4**, **5**, **6** on the pad, then tap **Continue**, **Yes, correct**, **5 December**, **Morning**, **Book appointment**. | Shows a microphone permission message, keeps the tap controls available, and completes the booking. For a real permission check, block the mic in Chrome when prompted. |
 | Change an earlier answer | At review, type `department badlo`, `cardiology`, `Haan`. Then type `naam galat hai`, `Ramesh Kumar`, `Haan`. | Reopens only the requested field and returns to review each time. Booking waits for a separate confirmation. |
