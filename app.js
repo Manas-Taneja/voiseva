@@ -619,7 +619,7 @@ function validFor(key, value) {
 }
 async function askModel(text, confirming) {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 12000);
+  const timer = setTimeout(() => ctrl.abort(), 15000);
   try {
     const res = await fetch("/api/interpret", {
       method: "POST", signal: ctrl.signal, headers: { "Content-Type": "application/json" },

@@ -3,7 +3,8 @@
 // and the browser keeps using its offline interpreter.
 //
 // Env (all optional):
-//   LLM_API_KEY (or XAI_API_KEY)   key for an OpenAI-compatible chat completions API
+//   LLM_API_KEY (or XAI_API_KEY)   key for an OpenAI-compatible chat completions API (primary)
+//   GROQ_API_KEY                   Groq, used when the primary fails or times out (GROQ_MODEL, default openai/gpt-oss-120b)
 //   LLM_BASE_URL                   default https://api.x.ai/v1
 //   LLM_MODEL                      default grok-4.7
 //   LLM_REASONING_EFFORT           default low (set empty if the model does not support it)

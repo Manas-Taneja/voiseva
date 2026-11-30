@@ -1,13 +1,20 @@
 // VoiSeva core: the language-model and speech-to-text calls, shared by the Node server (server.mjs)
 // and the Vercel functions (api/*.mjs). No dependencies. Env vars are listed in server.mjs.
-export const KEY = process.env.LLM_API_KEY || process.env.XAI_API_KEY || "";
-const BASE = (process.env.LLM_BASE_URL || "https://api.x.ai/v1").replace(/\/$/, "");
-export const MODEL = process.env.LLM_MODEL || "grok-4.7";
+// Language models, tried in order: the primary (xAI Grok by default), then Groq as a fallback when the
+// primary fails, times out or its key has expired. Any OpenAI-compatible chat completions API works.
+const EFFORT_ENV = process.env.LLM_REASONING_EFFORT ?? "low";
+const PROVIDERS = [
+  { name: "primary", key: process.env.LLM_API_KEY || process.env.XAI_API_KEY || "", base: process.env.LLM_BASE_URL || "https://api.x.ai/v1",
+    model: process.env.LLM_MODEL || "grok-4.7", effort: EFFORT_ENV, timeout: 8000 },
+  { name: "groq", key: process.env.GROQ_API_KEY || "", base: process.env.GROQ_BASE_URL || "https://api.groq.com/openai/v1",
+    model: process.env.GROQ_MODEL || "openai/gpt-oss-120b", effort: process.env.GROQ_REASONING_EFFORT ?? "low", timeout: 6000 },
+].filter(p => p.key).map(p => ({ ...p, base: p.base.replace(/\/$/, "") }));
+export const KEY = PROVIDERS.length ? "set" : "";
+export const MODEL = PROVIDERS.map(p => p.model).join(" → ");
 const SARVAM = process.env.SARVAM_API_KEY || "";
 const DEEPGRAM = process.env.DEEPGRAM_API_KEY || "";
 // Deepgram is the speech provider; Sarvam only when asked for explicitly. No key: Chrome in the browser.
 export const STT = process.env.STT_PROVIDER === "sarvam" && SARVAM ? "sarvam" : DEEPGRAM ? "deepgram" : null;
-const EFFORT = process.env.LLM_REASONING_EFFORT ?? "low";   // keeps replies fast; set empty for models without it
 
 const HOSPITALS = ["AIIMS New Delhi (Delhi)", "Safdarjung (Delhi)", "AIIMS Patna (Bihar)", "IGIMS Patna (Bihar)", "KGMU Lucknow (Uttar Pradesh)", "SGPGI Lucknow (Uttar Pradesh)"];
 const DEPTS = ["General Medicine", "Orthopaedics", "Cardiology", "ENT", "Eye", "Skin", "Paediatrics", "Gynaecology"];
@@ -46,22 +53,31 @@ const clean = s => String(s ?? "").replace(/\d(?:[\s,-]*\d){3,}/g, "[number]").s
 
 export async function interpret({ field, confirming, transcript, known }) {
   if (!FIELDS.includes(field) && !(confirming && ["mobile", "aadhaar", "otp"].includes(field))) return { intent: "unknown" };
+  const user = JSON.stringify({ field, confirming: Boolean(confirming), known: known || {}, reply: clean(transcript) });
+  let lastError;
+  for (const p of PROVIDERS) {
+    try { return await ask(p, field, user); }
+    catch (e) { lastError = e; if (process.env.LOG_TIMING) console.log(`${p.name} failed: ${String(e.message || e).slice(0, 80)}`); }
+  }
+  throw lastError || new Error("no language model");
+}
+
+async function ask(p, field, user) {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 11000);
+  const timer = setTimeout(() => ctrl.abort(), p.timeout);
   const t0 = Date.now();
   try {
-    const res = await fetch(`${BASE}/chat/completions`, {
+    const res = await fetch(`${p.base}/chat/completions`, {
       method: "POST", signal: ctrl.signal,
-      headers: { Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${p.key}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: MODEL, temperature: 0, response_format: { type: "json_object" }, ...(EFFORT ? { reasoning_effort: EFFORT } : {}),
-        messages: [{ role: "system", content: SYSTEM },
-          { role: "user", content: JSON.stringify({ field, confirming: Boolean(confirming), known: known || {}, reply: clean(transcript) }) }],
+        model: p.model, temperature: 0, response_format: { type: "json_object" }, ...(p.effort ? { reasoning_effort: p.effort } : {}),
+        messages: [{ role: "system", content: SYSTEM }, { role: "user", content: user }],
       }),
     });
-    if (!res.ok) throw new Error(`model ${res.status}`);
+    if (!res.ok) throw new Error(`${p.name} ${res.status} ${(await res.text()).slice(0, 120)}`);
     const data = await res.json();
-    if (process.env.LOG_TIMING) console.log(`${field} ${Date.now() - t0}ms reasoning=${data.usage?.completion_tokens_details?.reasoning_tokens}`);
+    if (process.env.LOG_TIMING) console.log(`${field} ${p.name} ${Date.now() - t0}ms reasoning=${data.usage?.completion_tokens_details?.reasoning_tokens ?? "-"}`);
     return JSON.parse(data.choices[0].message.content);
   } finally { clearTimeout(timer); }
 }
