@@ -249,6 +249,7 @@ function parseAgeLoose(text) {
 }
 function parseFixedDigits(text, size) {
   const cleaned = text
+    .replace(/(एक[\s-]+एक\s+(करके|कर के|कर)|one by one|ek ek karke)/gu, " ")
     // A date said in the same breath ("... 5 दिसंबर") is not part of the number.
     .replace(/(\S+)\s+(दिसंबर|दिसम्बर|डिसेंबर|december|dec|तारीख|तारीख़)/gu, (m, w) => (/^\d{1,2}$/.test(w) || /^\d{1,2}$/.test(digitMap.get(w) ?? "") || /^(तीन|पांच|पाँच|आठ|three|five|eight)$/.test(w) ? " " : m))
     .replace(/(आखिरी|आख़िरी|आखरी|अंतिम|लास्ट|last)\s+(\S+\s+)?(अंक|डिजिट|डिजिट्स|digit|digits|नंबर|number)/gu, " ")
@@ -257,7 +258,8 @@ function parseFixedDigits(text, size) {
   const digits = parseDigits(cleaned);
   if (digits.length === size) return digits;
   if (exact) return exact[1];
-  if (digits.length === 2 * size && digits.slice(0, size) === digits.slice(size)) return digits.slice(0, size);
+  // The same number said several times ("7784 ... दोबारा 7784 ... 7784 है").
+  if (digits.length > size && digits.length % size === 0 && digits.match(new RegExp(`.{${size}}`, "g")).every(c => c === digits.slice(0, size))) return digits.slice(0, size);
   if (digits.length > size && digits.endsWith(digits.slice(-size)) && digits.slice(0, digits.length - size).length < size) return digits.slice(-size);
   return digits;
 }

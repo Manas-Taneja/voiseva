@@ -110,7 +110,8 @@
       <li>Error handling: noise, silence, no match (reads the 3 closest options), wrong OTP, mic blocked (switches to tap and keypad).</li>
       <li>Privacy: Aadhaar, OTP and mobile stay in page memory for the session only; OTP and Aadhaar are never read aloud in the summary.</li>
       <li>Runs with docker compose up, no API keys needed.</li>
-      <li>Optional language model for long or unusual replies, behind a server-side key, with the offline interpreter as fallback.</li>
+      <li>A language model reads most replies (stories, corrections, mixed answers); bare yes/no and numbers stay instant and local, and the offline interpreter takes over without a key.</li>
+      <li>Tested: 60 new simulated users from six states, speaking Hindi, Hinglish and Bhojpuri-tinged Hindi with stories, fillers and self-corrections: 59 booked correctly, 0 wrong bookings. Offline interpreter alone: 94.6% on 3,040 unseen speech transcripts.</li>
       <li>Next: a privacy-first conversational small language model running on the phone, so understanding a reply never needs the network, and a page reader that maps any portal's menus and forms on the fly.</li>
     </ul>
   </div>
@@ -144,7 +145,7 @@
     <tr><td>Wispr Flow speech model</td><td>Preferred speech layer, given its strength with Hinglish and code-switching</td><td>Consumer plan in India: ₹320 per user per month (annual). Wispr told us its API is open only to an exclusive set of partners</td><td>Depends on a partnership. Fallback: Deepgram, Sarvam or Chrome.</td></tr>
     <tr><td>Deepgram speech-to-text</td><td>Planned hosted speech recognition (we hold credits)</td><td>Per minute of audio; covered by our credits for the pilot</td><td>Vendor pricing or terms may change. Fallback: Sarvam, Chrome.</td></tr>
     <tr><td>Sarvam AI speech-to-text</td><td>Hosted Indic speech recognition</td><td>About ₹30 per hour of audio (published rate); a 5-minute booking costs about ₹2.50</td><td>Vendor pricing or terms may change. Fallback: Chrome, Wispr Flow.</td></tr>
-    <tr><td>Language model (built, optional)</td><td>Understanding long or unusual replies and self-corrections; any OpenAI-compatible API (xAI Grok in the prototype)</td><td>About $0.004 per call; called only when the offline interpreter is unsure</td><td>Outages and latency (about 5 s on a reasoning model). Without a key, the offline interpreter handles every reply on its own; mobile, Aadhaar and OTP are never sent.</td></tr>
+    <tr><td>Language model (built, optional)</td><td>Understanding most replies, including stories and self-corrections; any OpenAI-compatible API (xAI Grok in the prototype)</td><td>About $0.004 per call; most replies in a booking</td><td>Outages and latency (about 5 s on a reasoning model). No digits ever reach it: the server masks every number. Without a key or on a timeout, the offline interpreter answers.</td></tr>
     <tr><td>Government portals (ORS, PM-Kisan, IRCTC)</td><td>The sites VoiSeva navigates</td><td>Free to use</td><td>CAPTCHAs, layout changes, or blocking automated input. On a CAPTCHA, the user completes that one step while VoiSeva guides by voice.</td></tr>
   </table>
   <p class="src">Sources: Sarvam API pricing (docs.sarvam.ai/api/getting-started/pricing); Wispr Flow India pricing (wisprflow.ai/india). Cost per booking assumes about 5 minutes of audio.</p>
@@ -157,6 +158,7 @@
     <li><b>Speech recognition.</b> People switch languages mid-sentence, accents change from district to district, rooms are noisy, and names, numbers and short replies like "haan" are easy to mishear. VoiSeva reads every value back, lets the user fix a single field or digit by voice, and keeps a tap-and-keypad fallback on screen. Integrating better speech models, such as Wispr Flow's, will cut mishearing further.</li>
     <li><b>Trust and privacy.</b> Users have to trust a new app with Aadhaar and OTPs. VoiSeva keeps them on the phone for the session only, never stores them, never reads them aloud in the summary, and never sends digits to the language model. Today speech recognition uses Chrome's service, which processes audio on Google's servers; the roadmap moves speech recognition and a conversational small language model onto the phone, so a booking can run without sending the user's voice or details anywhere.</li>
     <li><b>Portals we don't control.</b> CAPTCHAs and anti-automation measures can stop a step; there the user completes it with voice guidance.</li>
+    <li><b>Latency.</b> The language model takes about 5 seconds a reply, which feels slow in a conversation. Yes/no and numbers are answered locally and instantly; the on-phone small language model on our roadmap removes the network round trip.</li>
     <li><b>Wrong submissions.</b> Nothing is submitted without a full spoken read-back and an explicit "haan" or a tap on Book.</li>
   </ul>
 </section>
