@@ -37,10 +37,11 @@ let micBlocked = false;
 let waiting = false;
 let emptyRetries = 0;
 let llmOn = false;
+let sttOn = false;          // a speech key is set on the server: record audio and send it there instead of Chrome
 let forceSummary = false;   // read the whole booking summary again on request
 const m_repeat = r => r.intent === "repeat" || (r.intent === "unknown" && r.value === "repeat");        // set from /api/status; false means offline interpreter only
 let prefill = {};         // details the user volunteered early, offered when we reach that question
-const llmFields = ["location", "state", "hospital", "department", "name", "age", "gender", "date", "slot", "review", "chooseEdit"];
+const llmFields = ["location", "state", "hospital", "department", "confirmLocation", "name", "age", "gender", "date", "slot", "review", "chooseEdit"];
 let timer;
 let recognition;
 let voiceTurn = false;
@@ -624,8 +625,10 @@ function fromModel(m, text) {
   if (m.intent === "yes" || m.intent === "no" || m.intent === "slow") return { intent: m.intent, locale };
   if (m.intent === "unknown" && m.value === "repeat") return { intent: "repeat", locale };
   if (m.intent === "edit" && fieldTerms[m.field]) return { intent: "edit", field: m.field, locale };
-  if (field === "location" && m.location) {
-    const values = { state: validFor("state", m.location.state), hospital: cleanHospital(m.location.hospital), department: validFor("department", m.location.department) };
+  if (field === "location" && (m.location || m.also)) {
+    // The model sometimes puts hospital/department under "also" instead of "location": accept either.
+    const loc = { ...(m.also || {}), ...Object.fromEntries(Object.entries(m.location || {}).filter(([, v]) => v)) };
+    const values = { state: validFor("state", loc.state), hospital: cleanHospital(loc.hospital), department: validFor("department", loc.department) };
     if (values.hospital) values.state = hospitals.find(h => h.name === values.hospital).state;
     for (const k of Object.keys(values)) if (!values[k]) delete values[k];
     if (!Object.keys(values).length) return null;
@@ -648,25 +651,33 @@ async function route(raw, meta = {}) {
   const text = String(raw ?? "").trim();
   transcript = text;
   confidence = meta.confidence ?? 1;
+  // Chrome scores Hindi sentences low even when the words are right (and often reports 0 = unknown),
+  // so only very low scores count as noise; the model judges everything else.
+  const noisy = !text || (confidence > 0 && confidence < .3);
   let result = window.voisevaInterpreter(text, {
     field, locale, state: values.state, confirming: Boolean(pending) || ["confirmLocation", "review"].includes(field),
   });
   const confirmingNow = Boolean(pending) || ["confirmLocation", "review"].includes(field);
-  const words = text.split(/\s+/).filter(Boolean).length;
-  // Model-first: with a key, every reply goes to the model except a bare yes/no
-  // and a bare number for age; the word lists answer those instantly and are the no-key fallback.
-  const bareYesNo = words <= 2 && ["yes", "no"].includes(result.intent);
-  const bareAge = field === "age" && /^\d{1,3}$/.test(text);
-  // Confirming a number: only the yes/no goes to the model, and the server masks every digit run.
-  const numberConfirm = confirmingNow && ["mobile", "aadhaar", "otp"].includes(field);
-  if (llmOn && !bareYesNo && !bareAge && (llmFields.includes(field) || numberConfirm) && confidence >= .55) {
+  // With a key, the model decides every reply; the word lists run only when no key is set.
+  // The one exception is reading the digits of a mobile, Aadhaar or OTP: those never leave the page,
+  // so they are parsed here, and the model only decides yes/no on the read-back (with digits masked).
+  const numberField = ["mobile", "aadhaar", "otp"].includes(field);
+  if (llmOn && !noisy && (llmFields.includes(field) || (numberField && confirmingNow))) {
     $("voice-status").textContent = "Samajh raha hoon…";
     const before = field;
-    const modelResult = fromModel(await askModel(text, confirmingNow), text);
+    let m = await askModel(text, confirmingNow);
+    if (!m && field === before) m = await askModel(text, confirmingNow);   // one retry on a timeout
     if (field !== before) return;               // the user moved on while we waited
-    if (modelResult && (!numberConfirm || ["yes", "no"].includes(modelResult.intent))) Object.assign(result, { values: undefined, value: undefined, field: undefined }, modelResult);
+    if (!m) return noise();
+    const mr = fromModel(m, text);
+    if (numberField) {
+      // A single-digit fix ("teesra number 7 hai") is parsed here; everything else is the model's yes/no.
+      if (result.intent !== "digit") result = mr && ["yes", "no"].includes(mr.intent) ? mr : { intent: "unknown", locale };
+    } else {
+      result = mr || { intent: "unknown", locale, query: normalize(text) };
+    }
   }
-  if (confidence < .55) return noise();
+  if (noisy) return noise();
   if (Object.hasOwn(languages, result.locale)) locale = result.locale;
   if (result.intent === "slow") {
     rate = .72;
@@ -744,6 +755,7 @@ function listen() {
     $("voice-status").textContent = "Processing…";
     return;
   }
+  if (sttOn) return listenRecorded();
   const API = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!API) return blockMic();
   speechVersion++;
@@ -825,6 +837,73 @@ function listen() {
   }
 }
 
+// Records one reply, stops after ~1.3 s of silence (or a second tap), and sends the clip to /api/stt.
+async function listenRecorded() {
+  speechVersion++;
+  window.speechSynthesis?.cancel();
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  } catch { return blockMic(); }
+  const rec = new MediaRecorder(stream);
+  const chunks = [];
+  let cancelled = false, heard = false;
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const analyser = ctx.createAnalyser();
+  analyser.fftSize = 1024;
+  ctx.createMediaStreamSource(stream).connect(analyser);
+  const buf = new Float32Array(analyser.fftSize);
+  const started = performance.now();
+  let lastLoud = started;
+  const session = {
+    stop() { if (rec.state !== "inactive") rec.stop(); },
+    abort() { cancelled = true; this.stop(); },
+  };
+  recognition = session;
+  $("mic").setAttribute("aria-pressed", "true");
+  $("mic").setAttribute("aria-label", "Stop listening");
+  $("voice-status").textContent = "Listening…";
+  transcript = "";
+  confidence = null;
+  updateCaptions();
+  const vad = setInterval(() => {
+    analyser.getFloatTimeDomainData(buf);
+    let sum = 0;
+    for (const x of buf) sum += x * x;
+    const now = performance.now();
+    if (Math.sqrt(sum / buf.length) > 0.02) {
+      if (!heard) { heard = true; $("voice-status").textContent = "Sun raha hoon…"; }
+      lastLoud = now;
+    }
+    if ((heard && now - lastLoud > 1300) || now - started > 25000 || (!heard && now - started > 8000)) session.stop();
+  }, 100);
+  rec.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+  rec.onstop = async () => {
+    clearInterval(vad);
+    stream.getTracks().forEach(track => track.stop());
+    ctx.close();
+    if (recognition === session) recognition = null;
+    $("mic").setAttribute("aria-pressed", "false");
+    $("mic").setAttribute("aria-label", "Start listening");
+    if (cancelled) return;
+    if (!heard) {
+      if (emptyRetries < 1 && !micBlocked && field !== "booked") { emptyRetries++; return listen(); }
+      waiting = false;
+      $("voice-status").textContent = "Mic band hai. Mic dabaiye aur boliye.";
+      return;
+    }
+    $("voice-status").textContent = "Processing…";
+    let text = "";
+    try {
+      const res = await fetch(`/api/stt?lang=${encodeURIComponent(locale)}`, { method: "POST", headers: { "Content-Type": rec.mimeType || "audio/webm" }, body: new Blob(chunks, { type: rec.mimeType || "audio/webm" }) });
+      if (res.ok) text = (await res.json()).transcript || "";
+    } catch {}
+    if (!text.trim()) { voiceTurn = true; return noise(); }
+    route(text, { source: "speech", confidence: 1 });
+  };
+  rec.start(250);
+}
+
 function reset() {
   stopListening();
   prefill = {};
@@ -890,5 +969,5 @@ new ResizeObserver(() => {
 }).observe(document.querySelector(".assistant"));
 
 window.voiseva = { say: text => route(text), state: () => ({ field, values: { ...values }, prefill: { ...prefill }, llm: llmOn }) };
-fetch("/api/status").then(r => r.ok ? r.json() : null).then(s => { llmOn = Boolean(s && s.llm); }).catch(() => {});
+fetch("/api/status").then(r => r.ok ? r.json() : null).then(s => { llmOn = Boolean(s && s.llm); sttOn = Boolean(s && s.stt) && Boolean(window.MediaRecorder && navigator.mediaDevices); }).catch(() => {});
 show();
