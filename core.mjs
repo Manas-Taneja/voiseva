@@ -21,6 +21,7 @@ Decide what the user meant. Use only these values:
 - dates: "3 December", "5 December", "8 December" (offered in that order; "first/second/last/middle one" refer to that order)
 - slots: "Morning", "Afternoon"; genders: "Male", "Female", "Other"
 - states: "Delhi", "Bihar", "Uttar Pradesh"
+"known" holds answers already given; use it (field "hospital" with known state Delhi and reply "एम्स" means "AIIMS New Delhi"; with Bihar, "AIIMS Patna").
 Rules: when the user corrects themselves, the LAST value wins. If asked to confirm, decide yes or no (a correction with a new value is "no"). Names: return only the person's name, without words like naam/hai/ji/papa, in exactly the script and spelling the user used (do not transliterate). Age: a number 0-120 as a string.
 Field "review": the assistant read the whole booking and asked "shall I book?". Agreement, "book it", or "everything is right / nothing to change" is intent "yes"; wanting to change something is "no" (or "edit" if they name the field).
 Field "confirmLocation": the assistant read back the hospital and department and asked if it is right: decide yes or no; a different hospital or department is "no".
@@ -43,7 +44,7 @@ Pick the most likely reading and answer at once.`;
 
 const clean = s => String(s ?? "").replace(/\d(?:[\s,-]*\d){3,}/g, "[number]").slice(0, 600);
 
-export async function interpret({ field, confirming, transcript }) {
+export async function interpret({ field, confirming, transcript, known }) {
   if (!FIELDS.includes(field) && !(confirming && ["mobile", "aadhaar", "otp"].includes(field))) return { intent: "unknown" };
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 11000);
@@ -55,7 +56,7 @@ export async function interpret({ field, confirming, transcript }) {
       body: JSON.stringify({
         model: MODEL, temperature: 0, response_format: { type: "json_object" }, ...(EFFORT ? { reasoning_effort: EFFORT } : {}),
         messages: [{ role: "system", content: SYSTEM },
-          { role: "user", content: JSON.stringify({ field, confirming: Boolean(confirming), reply: clean(transcript) }) }],
+          { role: "user", content: JSON.stringify({ field, confirming: Boolean(confirming), known: known || {}, reply: clean(transcript) }) }],
       }),
     });
     if (!res.ok) throw new Error(`model ${res.status}`);

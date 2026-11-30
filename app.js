@@ -90,20 +90,27 @@ function speak(text) {
     return;
   }
   speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = locale;
-  utterance.rate = rate;
   const voices = speechSynthesis.getVoices();
   const matches = voices.filter(item => item.lang.toLowerCase().startsWith(locale.slice(0, 2)));
   const exactLocale = item => item.lang.toLowerCase() === locale.toLowerCase();
   const voice = matches.find(item => item.localService && exactLocale(item))
     || matches.find(item => item.localService) || matches.find(exactLocale) || matches[0];
-  if (voice) utterance.voice = voice;
-  utterance.onend = nextTurn;
-  utterance.onerror = event => {
-    if (!["canceled", "interrupted"].includes(event.error)) nextTurn();
-  };
-  speechSynthesis.speak(utterance);
+  // Chrome's Hindi voice ("Google हिन्दी") is streamed from Google and stutters on long text,
+  // so speak one sentence at a time; the mic opens after the last one.
+  const parts = String(text).split(/(?<=[।.?!])\s+/u).map(part => part.trim()).filter(Boolean);
+  if (!parts.length) return nextTurn();
+  parts.forEach((part, index) => {
+    const utterance = new SpeechSynthesisUtterance(part);
+    utterance.lang = locale;
+    utterance.rate = rate;
+    if (voice) utterance.voice = voice;
+    const last = index === parts.length - 1;
+    utterance.onend = () => { if (last) nextTurn(); };
+    utterance.onerror = event => {
+      if (last && !["canceled", "interrupted"].includes(event.error)) nextTurn();
+    };
+    speechSynthesis.speak(utterance);
+  });
 }
 
 function readValue(key, value, spoken) {
@@ -157,6 +164,11 @@ function currentQuestion() {
     return combine(pair(entry.caption + ".", entry.speech + "."), message("right"));
   }
   if (suggestions.length) return combine(message("noMatch"), suggestions.join(", ") + ".");
+  if (field === "hospital" && values.state && locale === "hi-IN") {
+    // State already known: name its hospitals in the question instead of an open "which hospital?".
+    const names = optionsFor("hospital").map(name => name.replace("AIIMS", "एम्स"));
+    return pair(`${values.state} mein kaunsa aspatal? ${optionsFor("hospital").join(" ya ")}?`, `${values.state === "Delhi" ? "दिल्ली" : values.state === "Bihar" ? "बिहार" : "उत्तर प्रदेश"} में कौनसा अस्पताल? ${names.join(" या ")}?`);
+  }
   if (field === "otp" && partialOtp) return message("moreOtp");
   if (["mobile", "aadhaar"].includes(field) && partialOtp) return combine([...partialOtp].join(" ") + ".", message("moreDigits"));
   return message(field);
@@ -539,7 +551,7 @@ function book() {
 
 function suggest(key, query) {
   const choices = key === "hospital"
-    ? Object.fromEntries(hospitals.map(item => [item.name, item.aliases]))
+    ? Object.fromEntries(hospitals.filter(item => !values.state || item.state === values.state).map(item => [item.name, item.aliases]))
     : departments;
   suggestions = nearest(query, choices);
   show();
@@ -554,6 +566,7 @@ function handleLocation(result) {
   }
   if (!values.hospital) {
     setField("hospital");
+    if (values.state) return show();             // the question names that state's hospitals
     return suggest("hospital", result.query);
   }
   if (!values.department) {
@@ -610,7 +623,8 @@ async function askModel(text, confirming) {
   try {
     const res = await fetch("/api/interpret", {
       method: "POST", signal: ctrl.signal, headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ field, confirming, transcript: window.voisevaMaskNumbers ? window.voisevaMaskNumbers(text) : text }),
+      body: JSON.stringify({ field, confirming, transcript: window.voisevaMaskNumbers ? window.voisevaMaskNumbers(text) : text,
+        known: { state: values.state || null, hospital: values.hospital || null, department: values.department || null } }),
     });
     if (!res.ok) return null;
     return await res.json();
