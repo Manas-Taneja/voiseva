@@ -7,8 +7,8 @@
 //   LLM_BASE_URL                   default https://api.x.ai/v1
 //   LLM_MODEL                      default grok-4.7
 //   LLM_REASONING_EFFORT           default low (set empty if the model does not support it)
-//   SARVAM_API_KEY                 speech-to-text by Sarvam (saaras:v4, codemix), preferred for Indian languages
-//   DEEPGRAM_API_KEY               speech-to-text by Deepgram (nova-3), used if no Sarvam key
+//   DEEPGRAM_API_KEY               speech-to-text by Deepgram (nova-3, Hindi model)
+//   STT_PROVIDER=sarvam + SARVAM_API_KEY   use Sarvam (saaras:v4, codemix) instead
 //   (no speech key: the browser uses Chrome's built-in speech recognition)
 //   PORT                           default 8080
 import http from "node:http";
@@ -22,7 +22,8 @@ const BASE = (process.env.LLM_BASE_URL || "https://api.x.ai/v1").replace(/\/$/, 
 const MODEL = process.env.LLM_MODEL || "grok-4.7";
 const SARVAM = process.env.SARVAM_API_KEY || "";
 const DEEPGRAM = process.env.DEEPGRAM_API_KEY || "";
-const STT = SARVAM ? "sarvam" : DEEPGRAM ? "deepgram" : null;
+// Deepgram is the speech provider; Sarvam only when asked for explicitly. No key: Chrome in the browser.
+const STT = process.env.STT_PROVIDER === "sarvam" && SARVAM ? "sarvam" : DEEPGRAM ? "deepgram" : null;
 const PORT = Number(process.env.PORT || 8080);
 const EFFORT = process.env.LLM_REASONING_EFFORT ?? "low";   // keeps replies fast; set empty for models without it
 const STATIC = new Set(["/index.html", "/app.js", "/interpreter.js", "/locales.js", "/styles.css"]);
