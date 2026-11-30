@@ -969,5 +969,11 @@ new ResizeObserver(() => {
 }).observe(document.querySelector(".assistant"));
 
 window.voiseva = { say: text => route(text), state: () => ({ field, values: { ...values }, prefill: { ...prefill }, llm: llmOn }) };
-fetch("/api/status").then(r => r.ok ? r.json() : null).then(s => { llmOn = Boolean(s && s.llm); sttOn = Boolean(s && s.stt) && Boolean(window.MediaRecorder && navigator.mediaDevices); }).catch(() => {});
+function showSttTag() {
+  const tag = $("stt-tag");
+  tag.hidden = false;
+  tag.classList.toggle("sota", sttOn);
+  tag.textContent = sttOn ? "Deepgram transcription" : "Chrome transcription (fallback) · set DEEPGRAM_API_KEY for SOTA transcription";
+}
+fetch("/api/status").then(r => r.ok ? r.json() : null).then(s => { llmOn = Boolean(s && s.llm); sttOn = Boolean(s && s.stt) && Boolean(window.MediaRecorder && navigator.mediaDevices); }).catch(() => {}).finally(showSttTag);
 show();

@@ -103,6 +103,8 @@ h1 span { color: var(--blue); }
 .voice-label { display: flex; align-items: center; gap: 7px; font-size: .8rem; color: #e0e8ff; }
 .voice-label > span:first-child { width: 7px; height: 7px; border-radius: 50%; background: #f4bd65; }
 #voice-status { border-left: 1px solid #8496bf; padding-left: 7px; }
+.stt-tag { margin-left: 8px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: 0; white-space: normal; background: #2c3d63; color: #d9e2f5; border: 1px solid #4a5d8a; }
+.stt-tag.sota { background: #1f5a3f; border-color: #3f8a64; color: #dff5e8; }
 #prompt { margin: 5px 0 0; line-height: 1.36; font-size: 1.04rem; font-weight: 620; overflow-wrap: anywhere; }
 #caption { color: #d5e1ff; margin: 4px 0 0; font-size: .82rem; overflow-wrap: anywhere; }
 .voice-actions button, #demo button { display: inline-grid; place-items: center; min-height: 40px; border: 1px solid #8596bf; background: transparent; color: white; border-radius: 7px; padding: 0 10px; font-size: .8rem; font-weight: 650; }
@@ -134,4 +136,8 @@ h1 span { color: var(--blue); }
   #prompt { font-size: .91rem; }
   .voice-actions button { min-height: 35px; }
   .privacy { text-align: left; }
+}
+@media (max-width: 640px) {
+  .voice-label { flex-wrap: wrap; }
+  .stt-tag { order: 5; flex-basis: 100%; margin-left: 0; border-radius: 8px; text-align: left; }
 }
