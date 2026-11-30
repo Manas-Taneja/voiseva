@@ -3,11 +3,7 @@
 // and the browser keeps using its offline interpreter.
 //
 // Env (all optional):
-//   LLM_API_KEY (or XAI_API_KEY)   key for an OpenAI-compatible chat completions API (primary)
-//   GROQ_API_KEY                   Groq, used when the primary fails or times out (GROQ_MODEL, default openai/gpt-oss-120b)
-//   LLM_BASE_URL                   default https://api.x.ai/v1
-//   LLM_MODEL                      default grok-4.7
-//   LLM_REASONING_EFFORT           default low (set empty if the model does not support it)
+//   GROQ_API_KEY                   language model on Groq (GROQ_MODEL, default openai/gpt-oss-120b)
 //   DEEPGRAM_API_KEY               speech-to-text by Deepgram (nova-3, Hindi model)
 //   STT_PROVIDER=sarvam + SARVAM_API_KEY   use Sarvam (saaras:v4, codemix) instead
 //   (no speech key: the browser uses Chrome's built-in speech recognition)

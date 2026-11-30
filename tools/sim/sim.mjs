@@ -1,7 +1,7 @@
 // Full-conversation simulator: an LLM plays an Indian user booking an OPD appointment,
 // talking to the real VoiSeva page (index.html + interpreter.js + locales.js + app.js) running in jsdom.
-// Usage: node tools/sim/sim.mjs --personas 40 --concurrency 12 --out runs.jsonl [--model grok-4.7]
-// Reads XAI_API_KEY (or LLM_API_KEY + LLM_BASE_URL) from env or ../../.env.
+// Usage: node tools/sim/sim.mjs --personas 40 --concurrency 12 --out runs.jsonl [--model openai/gpt-oss-120b]
+// Reads GROQ_API_KEY (and optional GROQ_BASE_URL) from env or ../../.env.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,10 +13,10 @@ const envFile = path.join(root, ".env");
 if (fs.existsSync(envFile)) for (const line of fs.readFileSync(envFile, "utf8").split("\n")) {
   const m = line.match(/^\s*([A-Z_]+)\s*=\s*(.*)\s*$/); if (m && !env[m[1]]) env[m[1]] = m[2].replace(/^["']|["']$/g, "");
 }
-const KEY = env.LLM_API_KEY || env.XAI_API_KEY;
-const BASE = (env.LLM_BASE_URL || "https://api.x.ai/v1").replace(/\/$/, "");
+const KEY = env.GROQ_API_KEY;
+const BASE = (env.GROQ_BASE_URL || "https://api.groq.com/openai/v1").replace(/\/$/, "");
 const arg = (name, dflt) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : dflt; };
-const MODEL = arg("model", "grok-4.7");
+const MODEL = arg("model", "openai/gpt-oss-120b");
 const N = Number(arg("personas", 20));
 const CONC = Number(arg("concurrency", 10));
 const OUT = arg("out", "sim-runs.jsonl");
@@ -142,7 +142,7 @@ async function runPersona(p, idx) {
 }
 
 async function main() {
-  if (!KEY) { console.error("No XAI_API_KEY / LLM_API_KEY"); process.exit(1); }
+  if (!KEY) { console.error("No GROQ_API_KEY"); process.exit(1); }
   const reuse = arg("reuse", "");   // reuse the personas from an earlier runs file, for a like-for-like comparison
   const personas = reuse ? fs.readFileSync(reuse, "utf8").split("\n").filter(Boolean).map(l => JSON.parse(l).persona).filter(Boolean).slice(0, N)
                          : await makePersonas(N);

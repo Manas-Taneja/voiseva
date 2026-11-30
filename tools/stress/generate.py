@@ -1,8 +1,8 @@
 """Generate realistic speech-recognition transcripts for every VoiSeva field with an LLM.
 
-Reads XAI_API_KEY (or LLM_API_KEY + LLM_BASE_URL) from the environment or ../../.env.
+Reads GROQ_API_KEY (and optional GROQ_BASE_URL) from the environment or ../../.env.
 Writes JSON lines to the output file. Usage:
-  python3 tools/stress/generate.py out.jsonl --rounds 3 --per 40 --model grok-...
+  python3 tools/stress/generate.py out.jsonl --rounds 3 --per 40 --model openai/gpt-oss-120b
 """
 import argparse, json, os, pathlib, random, sys, urllib.request, concurrent.futures as cf
 
@@ -20,8 +20,8 @@ def load_env():
     return env
 
 ENV = load_env()
-KEY = ENV.get("LLM_API_KEY") or ENV.get("XAI_API_KEY")
-BASE = ENV.get("LLM_BASE_URL", "https://api.x.ai/v1").rstrip("/")
+KEY = ENV.get("GROQ_API_KEY")
+BASE = ENV.get("GROQ_BASE_URL", "https://api.groq.com/openai/v1").rstrip("/")
 
 STYLE = (
     "You simulate the exact text that Google Chrome's Web Speech API (lang hi-IN) returns when Indian users speak. "
@@ -115,7 +115,7 @@ def main():
     ap.add_argument("--workers", type=int, default=16)
     a = ap.parse_args()
     if not KEY:
-        sys.exit("No XAI_API_KEY / LLM_API_KEY found in environment or .env")
+        sys.exit("No GROQ_API_KEY found in environment or .env")
     jobs = [t for _ in range(a.rounds) for t in tasks()]
     n = 0
     with open(a.out, "a") as f, cf.ThreadPoolExecutor(a.workers) as ex:

@@ -1,13 +1,10 @@
 // VoiSeva core: the language-model and speech-to-text calls, shared by the Node server (server.mjs)
 // and the Vercel functions (api/*.mjs). No dependencies. Env vars are listed in server.mjs.
-// Language models, tried in order: Groq first (fastest, ~0.7 s), then the other model (xAI Grok by default)
-// when Groq fails, times out or its key has expired. Any OpenAI-compatible chat completions API works.
-const EFFORT_ENV = process.env.LLM_REASONING_EFFORT ?? "low";
+// Language model: Groq (any OpenAI-compatible chat completions API can be set with GROQ_BASE_URL / GROQ_MODEL).
+// Without a key, the browser's offline interpreter understands the replies.
 const PROVIDERS = [
   { name: "groq", key: process.env.GROQ_API_KEY || "", base: process.env.GROQ_BASE_URL || "https://api.groq.com/openai/v1",
-    model: process.env.GROQ_MODEL || "openai/gpt-oss-120b", effort: process.env.GROQ_REASONING_EFFORT ?? "low", timeout: 6000 },
-  { name: "primary", key: process.env.LLM_API_KEY || process.env.XAI_API_KEY || "", base: process.env.LLM_BASE_URL || "https://api.x.ai/v1",
-    model: process.env.LLM_MODEL || "grok-4.7", effort: EFFORT_ENV, timeout: 8000 },
+    model: process.env.GROQ_MODEL || "openai/gpt-oss-120b", effort: process.env.GROQ_REASONING_EFFORT ?? "low", timeout: 8000 },
 ].filter(p => p.key).map(p => ({ ...p, base: p.base.replace(/\/$/, "") }));
 export const KEY = PROVIDERS.length ? "set" : "";
 export const MODEL = PROVIDERS.map(p => p.model).join(" → ");

@@ -40,7 +40,6 @@ VoiSeva starts and works with no keys and no `.env` file. Each key you add turns
 |---|---|---|
 | `DEEPGRAM_API_KEY` | Deepgram speech-to-text (Hindi model), more accurate on Indian speech | Chrome's built-in speech recognition |
 | `GROQ_API_KEY` | A language model (Groq, about half a second a reply) understands every reply: stories, corrections, mixed Hindi and English | The offline interpreter in the browser |
-| `LLM_API_KEY` | A second language model (any OpenAI-compatible API, xAI Grok by default), used when Groq fails or times out | Groq alone, or the offline interpreter |
 
 The tag next to the mic shows which speech option is active. Mobile, Aadhaar and OTP digits never reach a language model: the browser replaces them with `[number]` before sending.
 
