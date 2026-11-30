@@ -399,6 +399,14 @@ function interpretTranscript(raw, { field, locale = "hi-IN", state, confirming =
 }
 
 window.voisevaInterpreter = interpretTranscript;
+// Hindi number words 10-99 (बासठ, unsath) become digits before a model sees them: some models misread them (बासठ as 68).
+// Single-digit words are left alone ("कर दो" stays "कर दो"); nukta is ignored so सड़सठ and सडसठ both match.
+const numberWordMap = new Map([...hindiNativeNumbers.map((w, i) => [w.replace(/\u093C/g, ""), i]), ...hindiNumbers.map((w, i) => [w, i])].filter(([, i]) => i >= 10));
+window.voisevaNumberWords = text => String(text).split(/(\s+)/u).map(w => {
+  const bare = w.replace(/[.,!?।]+$/u, ""), tail = w.slice(bare.length);
+  const n = numberWordMap.get(bare.normalize("NFC").replace(/\u093C/g, "").toLowerCase());
+  return n === undefined ? w : String(n) + tail;
+}).join("");
 // Masks any run of 4+ spoken or written digits, so a phone or Aadhaar number never leaves the page.
 window.voisevaMaskNumbers = text => {
   const out = [];

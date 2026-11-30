@@ -76,13 +76,14 @@
           <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-3 0h6"/></svg>
         </button>
         <div class="voice-copy">
-          <div class="voice-label"><span></span><strong>VoiSeva</strong><span id="voice-status">Ready to help</span><span id="stt-tag" class="stt-tag" hidden></span></div>
+          <div class="voice-label"><span></span><strong>VoiSeva</strong><span id="voice-status" role="status">Ready to help</span><span id="stt-tag" class="stt-tag" hidden></span></div>
           <p id="prompt" aria-live="polite" aria-atomic="true" lang="hi-Latn">Main form bharne mein madad kar sakta hoon. Mic dabaiye aur boliye.</p>
           <p id="caption" hidden></p>
         </div>
         <div class="voice-actions">
           <button id="repeat" type="button" aria-label="Read prompt aloud" title="Read prompt aloud"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9zm13 0a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12"/></svg></button>
           <button id="tap" type="button" aria-expanded="false" aria-controls="assist-controls">Use form</button>
+          <button id="local-speech" type="button" hidden>Install on-device speech</button>
         </div>
       </div>
     </div>
