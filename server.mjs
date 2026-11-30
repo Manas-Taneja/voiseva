@@ -35,18 +35,21 @@ Decide what the user meant. Use only these values:
 - slots: "Morning", "Afternoon"; genders: "Male", "Female", "Other"
 - states: "Delhi", "Bihar", "Uttar Pradesh"
 Rules: when the user corrects themselves, the LAST value wins. If asked to confirm, decide yes or no (a correction with a new value is "no"). Names: return only the person's name, without words like naam/hai/ji/papa, in exactly the script and spelling the user used (do not transliterate). Age: a number 0-120 as a string.
-When the field is "chooseEdit" or "review" and the user says nothing needs changing or asks to hear the details again, intent "no" for nothing-to-change and "slow" never; use intent "unknown" with value "repeat" to ask for the details to be read again.
+Field "review": the assistant read the whole booking and asked "shall I book?". Agreement, "book it", or "everything is right / nothing to change" is intent "yes"; wanting to change something is "no" (or "edit" if they name the field).
+Field "chooseEdit": the assistant asked which answer to change. "Nothing to change / all correct" is intent "no".
+In either, use intent "unknown" with value "repeat" if they ask to hear the details again.
+Fields "mobile", "aadhaar", "otp" come only with confirming true and the number hidden as [number]: decide only yes or no; people often add stories or impatience ("हाँ सही है, जल्दी करो, टाइम नहीं है") which does not change a yes.
 If the user is asking to change an earlier answer, intent "edit" with "field" one of name, age, gender, department, hospital, date, slot.
 If the reply contains extra details for other fields, put them in "also".
 Return only JSON: {"intent":"value|yes|no|edit|slow|unknown","value":string|null,"field":string|null,"location":{"state":string|null,"hospital":string|null,"department":string|null}|null,"also":{"name":string|null,"age":string|null,"gender":string|null,"department":string|null,"hospital":string|null,"date":string|null,"slot":string|null}|null}
 Use "location" only when the field is "location". Use null for anything not said. Never invent a value the user did not say.`;
 
-const clean = s => String(s ?? "").replace(/\d{4,}/g, "[number]").slice(0, 600);
+const clean = s => String(s ?? "").replace(/\d(?:[\s,-]*\d){3,}/g, "[number]").slice(0, 600);
 
 async function interpret({ field, confirming, transcript }) {
-  if (!FIELDS.includes(field)) return { intent: "unknown" };
+  if (!FIELDS.includes(field) && !(confirming && ["mobile", "aadhaar", "otp"].includes(field))) return { intent: "unknown" };
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 8000);
+  const timer = setTimeout(() => ctrl.abort(), 11000);
   try {
     const res = await fetch(`${BASE}/chat/completions`, {
       method: "POST", signal: ctrl.signal,

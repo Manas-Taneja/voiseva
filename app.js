@@ -605,11 +605,11 @@ function validFor(key, value) {
 }
 async function askModel(text, confirming) {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 9000);
+  const timer = setTimeout(() => ctrl.abort(), 12000);
   try {
     const res = await fetch("/api/interpret", {
       method: "POST", signal: ctrl.signal, headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ field, confirming, transcript: text }),
+      body: JSON.stringify({ field, confirming, transcript: window.voisevaMaskNumbers ? window.voisevaMaskNumbers(text) : text }),
     });
     if (!res.ok) return null;
     return await res.json();
@@ -657,12 +657,14 @@ async function route(raw, meta = {}) {
   // and a bare number for age; the word lists answer those instantly and are the no-key fallback.
   const bareYesNo = words <= 2 && ["yes", "no"].includes(result.intent);
   const bareAge = field === "age" && /^\d{1,3}$/.test(text);
-  if (llmOn && !bareYesNo && !bareAge && llmFields.includes(field) && confidence >= .55) {
+  // Confirming a number: only the yes/no goes to the model, and the server masks every digit run.
+  const numberConfirm = confirmingNow && ["mobile", "aadhaar", "otp"].includes(field);
+  if (llmOn && !bareYesNo && !bareAge && (llmFields.includes(field) || numberConfirm) && confidence >= .55) {
     $("voice-status").textContent = "Samajh raha hoon…";
     const before = field;
     const modelResult = fromModel(await askModel(text, confirmingNow), text);
     if (field !== before) return;               // the user moved on while we waited
-    if (modelResult) Object.assign(result, { values: undefined, value: undefined, field: undefined }, modelResult);
+    if (modelResult && (!numberConfirm || ["yes", "no"].includes(modelResult.intent))) Object.assign(result, { values: undefined, value: undefined, field: undefined }, modelResult);
   }
   if (confidence < .55) return noise();
   if (Object.hasOwn(languages, result.locale)) locale = result.locale;

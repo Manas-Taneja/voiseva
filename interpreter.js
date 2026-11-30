@@ -249,6 +249,8 @@ function parseAgeLoose(text) {
 }
 function parseFixedDigits(text, size) {
   const cleaned = text
+    // A date said in the same breath ("... 5 दिसंबर") is not part of the number.
+    .replace(/(\S+)\s+(दिसंबर|दिसम्बर|डिसेंबर|december|dec|तारीख|तारीख़)/gu, (m, w) => (/^\d{1,2}$/.test(w) || /^\d{1,2}$/.test(digitMap.get(w) ?? "") || /^(तीन|पांच|पाँच|आठ|three|five|eight)$/.test(w) ? " " : m))
     .replace(/(आखिरी|आख़िरी|आखरी|अंतिम|लास्ट|last)\s+(\S+\s+)?(अंक|डिजिट|डिजिट्स|digit|digits|नंबर|number)/gu, " ")
     .replace(/(\S+)\s+(अंक|डिजिट्स|डिजिट|digits)(\s|$)/gu, (m, w, unit, end) => (/^\d+$/.test(w) && w.length >= size ? m : " ") );
   const exact = cleaned.match(new RegExp(`(?:^|\\D)(\\d{${size}})(?:\\D|$)`, "u"));
@@ -333,8 +335,9 @@ function interpretTranscript(raw, { field, locale = "hi-IN", state, confirming =
   const posWords = new Set(["हाँ", "हां", "हा", "हाँजी", "जी", "सही", "ठीक", "ओके", "ओक", "बिल्कुल", "बिलकुल", "करेक्ट", "कॉरेक्ट", "यस", "haan", "han", "ha", "haa", "ji", "sahi", "theek", "thik", "ok", "okay", "yes", "correct", "bilkul", "हम्म", "चलेगा", "हो", "येस", "राइट", "right", "हँ", "हं", "हअ", "हाँ बा", "ठीक बा"]);
   const bookPhrases = ["बुक", "कर दो", "कर दीजिए", "कर दीजिये", "कर दें", "कर दे", "करो", "करा दो", "कर देना", "book", "kar do", "kar dijiye", "हो जाए", "चलेगा", "आगे बढ़ो", "आगे बढ़िए"];
   const asking = !field || confirming || field === "review";
-  // The first yes/no word decides ("हाँ सही बा, लाइन मत लगवाइए" is a yes); "गलत" or "सही नहीं" always mean no.
-  const firstSentiment = tokens.find(w => (negWords.has(w) || posWords.has(w)) && !["जी", "ji"].includes(w));
+  // The last yes/no word decides: people tell a story first ("बुखार नहीं उतर रहा ... हाँ सही है" is a yes);
+  // "गलत" or "सही नहीं" always mean no.
+  const firstSentiment = [...tokens].reverse().find(w => (negWords.has(w) || posWords.has(w)) && !["जी", "ji"].includes(w));
   const strongNo = tokens.some(w => ["गलत", "ग़लत", "गलती", "रॉन्ग", "wrong", "galat"].includes(w))
     || /(सही|ठीक|sahi|theek|हाँ|हां|हा|जी|haan|ji|बिल्कुल|बिलकुल|bilkul) (नहीं|नही|nahi|nahin)/u.test(text);
   const saysNo = strongNo || (firstSentiment && negWords.has(firstSentiment)) || ["ना", "न"].includes(tokens[0]);
@@ -394,3 +397,16 @@ function interpretTranscript(raw, { field, locale = "hi-IN", state, confirming =
 }
 
 window.voisevaInterpreter = interpretTranscript;
+// Masks any run of 4+ spoken or written digits, so a phone or Aadhaar number never leaves the page.
+window.voisevaMaskNumbers = text => {
+  const out = [];
+  let run = [], count = 0;
+  const flush = () => { if (count >= 4) out.push("[number]"); else out.push(...run); run = []; count = 0; };
+  for (const w of String(text).split(/\s+/u).filter(Boolean)) {
+    const n = normalize(w);
+    const digits = /^\d+$/.test(n) ? n.length : digitMap.has(n) ? 1 : ["double", "triple", "डबल", "ट्रिपल"].includes(n) ? 1 : 0;
+    if (digits) { run.push(w); count += digits; } else { flush(); out.push(w); }
+  }
+  flush();
+  return out.join(" ");
+};
