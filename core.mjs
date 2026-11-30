@@ -83,9 +83,15 @@ async function ask(p, field, user) {
 }
 
 // Speech-to-text: the browser posts the recorded clip; we forward it to the provider and return the transcript.
+// Deepgram sometimes stalls on a request: give each try 6 s and retry once, instead of one 15 s wait.
 export async function transcribe(audio, type, lang) {
+  try { return await transcribeOnce(audio, type, lang); }
+  catch { return await transcribeOnce(audio, type, lang); }
+}
+
+async function transcribeOnce(audio, type, lang) {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 15000);
+  const timer = setTimeout(() => ctrl.abort(), 6000);
   try {
     if (STT === "sarvam") {
       const form = new FormData();

@@ -83,7 +83,10 @@ function speak(text) {
   text = speakable(text);
   const version = ++speechVersion;
   const nextTurn = () => {
-    if (voiceTurn && version === speechVersion && !micBlocked && field !== "booked") listen();
+    // Chrome reports the end of speech slightly before the audio finishes; wait so the mic doesn't record our own voice.
+    if (voiceTurn && version === speechVersion && !micBlocked && field !== "booked") {
+      setTimeout(() => { if (version === speechVersion && !recognition) listen(); }, sttOn ? 600 : 0);
+    }
   };
   if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
     nextTurn();
@@ -852,20 +855,28 @@ function listen() {
 }
 
 // Records one reply, stops after ~1.3 s of silence (or a second tap), and sends the clip to /api/stt.
+// The mic is opened once and kept open: re-opening it every turn made macOS switch the audio device
+// into voice-processing mode, which cut off the assistant's voice and clipped the user's first words.
+let micStream = null, micAnalyser = null;
+async function openMic() {
+  if (micStream && micStream.getAudioTracks().some(track => track.readyState === "live")) return micStream;
+  micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  micAnalyser = ctx.createAnalyser();
+  micAnalyser.fftSize = 1024;
+  ctx.createMediaStreamSource(micStream).connect(micAnalyser);
+  return micStream;
+}
+
 async function listenRecorded() {
   speechVersion++;
   window.speechSynthesis?.cancel();
   let stream;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-  } catch { return blockMic(); }
+  try { stream = await openMic(); } catch { return blockMic(); }
   const rec = new MediaRecorder(stream);
   const chunks = [];
   let cancelled = false, heard = false;
-  const ctx = new (window.AudioContext || window.webkitAudioContext)();
-  const analyser = ctx.createAnalyser();
-  analyser.fftSize = 1024;
-  ctx.createMediaStreamSource(stream).connect(analyser);
+  const analyser = micAnalyser;
   const buf = new Float32Array(analyser.fftSize);
   const started = performance.now();
   let lastLoud = started;
@@ -894,8 +905,6 @@ async function listenRecorded() {
   rec.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
   rec.onstop = async () => {
     clearInterval(vad);
-    stream.getTracks().forEach(track => track.stop());
-    ctx.close();
     if (recognition === session) recognition = null;
     $("mic").setAttribute("aria-pressed", "false");
     $("mic").setAttribute("aria-label", "Start listening");
