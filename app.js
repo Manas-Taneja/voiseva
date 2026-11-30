@@ -760,13 +760,15 @@ async function route(raw, meta = {}) {
     let m = await askModel(text, confirmingNow);
     if (!m && field === before) m = await askModel(text, confirmingNow);   // one retry on a timeout
     if (field !== before) return;               // the user moved on while we waited
-    if (!m) return noise();
-    const mr = fromModel(m, text);
-    if (numberField) {
-      // A single-digit fix ("teesra number 7 hai") is parsed here; everything else is the model's yes/no.
-      if (result.intent !== "digit") result = mr && ["yes", "no"].includes(mr.intent) ? mr : { intent: "unknown", locale };
-    } else {
-      result = mr || { intent: "unknown", locale, query: normalize(text) };
+    // Model unavailable (rate limit, outage, timeout): the offline interpreter's answer stands, so the booking never stalls.
+    if (m) {
+      const mr = fromModel(m, text);
+      if (numberField) {
+        // A single-digit fix ("teesra number 7 hai") is parsed here; everything else is the model's yes/no.
+        if (result.intent !== "digit") result = mr && ["yes", "no"].includes(mr.intent) ? mr : { intent: "unknown", locale };
+      } else {
+        result = mr || { intent: "unknown", locale, query: normalize(text) };
+      }
     }
   }
   if (noisy) return noise();
