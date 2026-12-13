@@ -25,4 +25,16 @@ class PlannerEndpointTest {
         assertNull(plannerEndpoint("https://credential@agent.example"))
         assertNull(plannerEndpoint("https://agent.example?a=b"))
     }
+
+    @Test
+    fun modelIntentAloneSelectsAnAllowedDestination() {
+        val goal = "papa ko kal wapas dikhana hai"
+        val plan = mapOf("intent" to "hospital", "provider" to "Practo")
+        assertEquals("Practo", interpretedJourney(goal, plan)?.provider)
+        assertEquals("ORS", interpretedJourney(goal, plan + ("provider" to "https://example.org"))?.provider)
+        assertNull(interpretedJourney(goal, mapOf("intent" to "urgent")))
+        assertNull(interpretedJourney(goal, mapOf("intent" to "unsupported")))
+        val flight = mapOf("intent" to "flight", "origin" to "BOM", "destination" to "DEL")
+        assertEquals(listOf("Mumbai", "Delhi"), interpretedJourney("kal", flight)?.points?.map { it.name })
+    }
 }

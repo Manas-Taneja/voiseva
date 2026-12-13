@@ -114,3 +114,59 @@ test("anonymous sessions, service details and daily quota across sessions", asyn
   assert.deepEqual(await (await post(base, input, auth)).json(), route);
   assert.equal((await post(base, input, await session())).status, 429);
 });
+
+test("home forwards Hinglish unchanged and returns intent and fields in one Groq call", async t => {
+  const input = { service: "home", today: request.today, goal: "papa ki haddi toot gayi" };
+  const result = { intent: "urgent", provider: "default", origin: "", destination: "",
+    date: "", hospital: "", centre: "", department: "", visit: "", question: "" };
+  let count = 0;
+  const base = await listen(t, createPlannerServer({
+    apiKey: "test", fetchModel: async (_, options) => {
+      count++;
+      const body = JSON.parse(options.body);
+      assert.equal(body.response_format.json_schema.name, "home_intent");
+      assert.deepEqual(JSON.parse(body.messages[1].content), input);
+      assert.ok(!body.messages[0].content.includes(input.goal));
+      return Response.json(completion(result));
+    },
+  }));
+  const response = await fetch(base + "/v1/session", { method: "POST" });
+  const auth = { Authorization: "Bearer " + (await response.json()).token };
+  assert.deepEqual(await (await post(base, input, auth)).json(), result);
+  assert.equal(count, 1);
+  result.intent = "open_url";
+  assert.equal((await post(base, input, auth)).status, 502);
+});
+
+test("backup replaces a rejected credential and respects upstream cooldown", async t => {
+  const seen = [];
+  const base = await listen(t, createPlannerServer({
+    apiKey: "primary", backupApiKey: "backup", token: "relay",
+    fetchModel: async (_, options) => {
+      seen.push(options.headers.Authorization);
+      if (seen.length === 1) return new Response(null, { status: 401 });
+      if (seen.length === 2) return Response.json(completion(question));
+      return new Response(null, { status: 429, headers: { "Retry-After": "60" } });
+    },
+  }));
+  const plan = () => post(base, request, { Authorization: "Bearer relay" });
+  assert.equal((await plan()).status, 200);
+  assert.equal((await plan()).status, 429);
+  assert.equal((await plan()).status, 429);
+  assert.deepEqual(seen, ["Bearer primary", "Bearer backup", "Bearer backup"]);
+});
+
+test("a rate-limited primary never invokes the backup", async t => {
+  const seen = [];
+  const base = await listen(t, createPlannerServer({
+    apiKey: "primary", backupApiKey: "backup", token: "relay",
+    fetchModel: async (_, options) => {
+      seen.push(options.headers.Authorization);
+      return new Response(null, { status: 429, headers: { "Retry-After": "60" } });
+    },
+  }));
+  const plan = () => post(base, request, { Authorization: "Bearer relay" });
+  assert.equal((await plan()).status, 429);
+  assert.equal((await plan()).status, 429);
+  assert.deepEqual(seen, ["Bearer primary"]);
+});

@@ -2,14 +2,7 @@
 
 VoiSeva starts on an animated map of India. Tap the microphone and say “Find a flight from Mumbai to Delhi tomorrow”. If the request leaves the mode of travel open, VoiSeva asks which one you want.
 
-The app can parse these requests on the phone without a Groq key. The websites still need internet access.
-
-- “Find a flight from Bombay to Delhi in two days”
-- “Find a train from Mumbai Central to New Delhi tomorrow” (answer “MMCT” if asked)
-- “Find a bus from Mumbai to Pune today”
-- “Show the Medicine calendar for a new appointment at AIIMS New Delhi Main Hospital”
-
-Local support covers simple English phrases, selected cities and stations, and a limited AIIMS calendar format. For other requests or unrecognized page controls, the app can use the configured planner, which remains subject to provider limits.
+Groq interprets home requests and follow-ups through the deployed planner. It can understand English, Hindi and Hinglish and extract booking details in the same request.
 
 Flights default to IRCTC Air, trains to IRCTC, buses to IRCTC Bus, and hospital appointments to ORS. You can request IndiGo, Air India, MakeMyTrip flights, redBus, AbhiBus, or Practo by name. Tap the keyboard icon beside the microphone to type a request. The browser restricts navigation to supported providers and local demos. Unsupported requests get “I can’t help with that.” Tap **Home** in the browser to start another request.
 
@@ -32,7 +25,7 @@ The browser agent uses visible controls in the main document. The same actions w
 
 ## Online assistance
 
-[Deploy the planner and build with its HTTPS URL](../planner/README.md). The app opens an anonymous session when needed. Users never enter credentials. Without a URL the app uses local commands only.
+[Deploy the planner and build with its HTTPS URL](../planner/README.md). The app opens an anonymous session when needed. Users never enter credentials. The home assistant requires the planner URL. Local browser demo commands remain available.
 
 Online requests may send your goal, visible page text, controls and recent actions through the planner to Groq. Avoid sensitive data.
 

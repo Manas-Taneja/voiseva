@@ -177,7 +177,9 @@
         const options = controls.filter(c => c.el.matches(".ui-autocomplete li.ui-menu-item") &&
           (air ? c.item.label.includes("(" + value + ")") : c.item.label.toLowerCase() === value.toLowerCase()));
         if (field.el === document.activeElement && options.length === 1) return click(options[0]);
-        if (air ? field.el.value.endsWith("(" + value + ")") : field.el.value.toLowerCase() === value.toLowerCase() && !options.length && field.el !== document.activeElement) continue;
+        const selected = air ? field.el.value.endsWith("(" + value + ")") :
+          field.el.value.toLowerCase() === value.toLowerCase() && !options.length && field.el !== document.activeElement;
+        if (selected) continue;
         if (last === value && field.el === document.activeElement) return pause("Please select the exact location from the suggestions.");
         return { action: "fill", target: field.item.id, value, message: "Looking up " + value };
       }
@@ -296,6 +298,8 @@
       fingerprint,
       page: {
         host: location.hostname,
+        hasTravelResults: (air && location.pathname === "/onewaytrip" && /view prices/i.test(main.innerText)) ||
+          (bus && location.pathname === "/search" && /select seats?|view seats?/i.test(main.innerText)),
         title: clean(document.title).slice(0, 150),
         headings: panel ? [] : Array.from(main.querySelectorAll("h1,h2,h3,[role=heading]")).filter(visible)
           .slice(0, 16).map(el => label(el)),

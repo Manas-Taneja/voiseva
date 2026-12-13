@@ -8,4 +8,6 @@ First send `POST /v1/session` and use the returned `token` as a Bearer credentia
 
 For travel and appointment extraction send `goal`, `today` and `service` (flight, train, bus or hospital) to the same planner endpoint. The response contains the string fields defined in [service-request.json](service-request.json).
 
+For home interpretation send `goal`, `today`, and `service: "home"`. The response adds `intent` and `provider` to the extraction fields. The app uses the intent to route the request, ask a follow-up, or show urgent-care guidance. Provider names are restricted to those built into the app.
+
 Error responses have an `error` string and an appropriate HTTP status. Groq rate limits return 429 with a `Retry-After` delay in seconds. A model connection problem is returned as a 502 or 503. Raw provider errors and credentials stay on the server.

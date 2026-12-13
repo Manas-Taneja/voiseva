@@ -154,7 +154,7 @@ private fun IndiaMap(modifier: Modifier, journey: Journey?, progress: Float) {
 
 @Composable
 internal fun VoiceHome(
-    journey: Journey?, listening: Boolean, hindi: Boolean, message: String,
+    journey: Journey?, listening: Boolean, hindi: Boolean, message: String, busy: Boolean,
     onSpeak: () -> Unit, onLanguage: () -> Unit,
     onSubmit: (String) -> Unit, onFinish: () -> Unit,
 ) {
@@ -177,7 +177,7 @@ internal fun VoiceHome(
     val pulse = rememberInfiniteTransition(label = "Microphone").animateFloat(
         .78f, 1f, infiniteRepeatable(tween(if (listening) 410 else 1500), RepeatMode.Reverse), label = "Glow",
     )
-    val active = journey == null && !listening
+    val active = journey == null && !listening && !busy
     val scheme = lightColorScheme(primary = rust, surface = beige, onSurface = ink, onSurfaceVariant = ink)
     MaterialTheme(colorScheme = scheme) {
         Column(Modifier.fillMaxSize().graphicsLayer {
@@ -199,7 +199,7 @@ internal fun VoiceHome(
             Text(heading, color = ink, fontSize = 27.sp, fontWeight = FontWeight.SemiBold)
             val caption = journey?.let { it.points.joinToString("  →  ") { city -> city.name }.ifBlank { it.service.title } }
                 ?: message.ifBlank { if (hindi) "बोलने के लिए माइक दबाएँ" else "Tap the mic and tell me what you need" }
-            Text(caption, color = Color(0xFF68514A), fontSize = 14.sp, textAlign = TextAlign.Center, maxLines = 3)
+            Text(caption, color = Color(0xFF68514A), fontSize = 14.sp, textAlign = TextAlign.Center, maxLines = 5)
             if (typing) {
                 fun submit() {
                     if (query.isBlank() || !active) return

@@ -133,8 +133,9 @@ private fun PrototypeBrowser(lifecycle: Lifecycle) {
     var home by remember { mutableStateOf(true) }
     var homeMessage by remember { mutableStateOf("") }
     var journey by remember { mutableStateOf<Journey?>(null) }
+    var queuedDetails by remember { mutableStateOf<Map<String, String>?>(null) }
     var queuedGoal by remember { mutableStateOf<String?>(null) }
-    var travelQuestion by remember { mutableStateOf("") }
+    var homeContext by remember { mutableStateOf("") }
     var autoRun by remember { mutableStateOf(false) }
     var listenAgain by remember { mutableStateOf(false) }
 
@@ -155,6 +156,7 @@ private fun PrototypeBrowser(lifecycle: Lifecycle) {
         val job = agentJob ?: return
         agentJob = null
         job.cancel()
+        if (home) homeMessage = ""
         status = "Task stopped."
     }
 
@@ -176,9 +178,10 @@ private fun PrototypeBrowser(lifecycle: Lifecycle) {
 
     fun rejectRequest() {
         val reply = if (language == VoiceLanguage.HINDI) "मैं इसमें मदद नहीं कर सकता।" else "I can’t help with that."
-        travelQuestion = ""
+        homeContext = ""
         pendingGoal = null
         queuedGoal = null
+        queuedDetails = null
         homeMessage = reply
         status = reply
         readAloud(reply)
@@ -202,19 +205,20 @@ private fun PrototypeBrowser(lifecycle: Lifecycle) {
         stopAgent()
         cancelVoice()
         queuedGoal = null
+        queuedDetails = null
         autoRun = false
         pendingGoal = null
         command = ""
         voiceDraftPage = null
         homeMessage = ""
-        travelQuestion = ""
+        homeContext = ""
         journey = null
         home = true
         webView?.stopLoading()
     }
 
     fun launchService(destination: Journey) {
-        travelQuestion = ""
+        homeContext = ""
         homeMessage = ""
         journey = destination
         queuedGoal = destination.goal.takeIf { it.isNotBlank() }
@@ -222,17 +226,53 @@ private fun PrototypeBrowser(lifecycle: Lifecycle) {
     }
 
     fun submitHome(input: String, spoken: Boolean = false) {
-        val fullGoal = if (travelQuestion.isBlank()) input else "$travelQuestion $input"
-        val destination = routeGoal(fullGoal)
-        when {
-            destination != null -> launchService(destination)
-            travelQuestion.isBlank() && needsTravelMode(input) -> {
-                travelQuestion = fullGoal
-                homeMessage = if (language == VoiceLanguage.HINDI) "फ़्लाइट, ट्रेन या बस?" else "Would you like a flight, train or bus?"
-                speech.speak(homeMessage, onDone = { listenAgain = spoken }) { homeMessage = it }
-            }
-            else -> rejectRequest()
+        if (agentJob != null || input.isBlank()) return
+        val endpoint = cloudEndpoint
+        val fullGoal = if (homeContext.isBlank()) input else "$homeContext\nUser: $input"
+        val hindi = language == VoiceLanguage.HINDI
+        if (endpoint == null || fullGoal.length > 4000) {
+            homeMessage = if (endpoint == null) "Online assistance is unavailable in this build."
+                else "Please start again with a shorter request."
+            homeContext = ""
+            readAloud(homeMessage)
+            return
         }
+        homeMessage = if (hindi) "समझ रहा हूँ…" else "Understanding your request…"
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val plan = modelAgent.interpret(endpoint, fullGoal)
+                agentJob = null
+                val question = plan["question"].orEmpty()
+                when {
+                    plan["intent"] == "urgent" -> {
+                        homeContext = ""
+                        homeMessage = if (hindi) "तुरंत चिकित्सा सहायता लें। आपात स्थिति में 112 पर कॉल करें।"
+                            else "Please seek urgent medical care now. In an emergency in India, call 112."
+                        readAloud(homeMessage)
+                    }
+                    plan["intent"] == "unsupported" -> rejectRequest()
+                    question.isNotBlank() -> {
+                        homeContext = "$fullGoal\nAssistant: $question"
+                        homeMessage = question
+                        speech.speak(question, onDone = { listenAgain = spoken }) { homeMessage = it }
+                    }
+                    else -> {
+                        val destination = interpretedJourney(fullGoal, plan)
+                        if (destination == null) rejectRequest() else {
+                            queuedDetails = plan + ("service" to plan.getValue("intent"))
+                            launchService(destination)
+                        }
+                    }
+                }
+            } catch (failure: ModelBrowserAgent.PlannerFailure) {
+                homeMessage = failure.message ?: "Online assistance is unavailable."
+                readAloud(homeMessage)
+            } finally {
+                if (agentJob == coroutineContext[Job]) agentJob = null
+            }
+        }
+        agentJob = job
+        job.start()
     }
 
     fun startVoice(page: String) {
@@ -252,7 +292,7 @@ private fun PrototypeBrowser(lifecycle: Lifecycle) {
             } else if (version != pageVersion || page != webView?.url) {
                 status = "The page changed. Try the voice command again."
             } else {
-                val recognized = if (cloudEndpoint != null || pendingGoal != null || localSearch(matches.first()) != null) matches.first()
+                val recognized = if (cloudEndpoint != null || pendingGoal != null) matches.first()
                     else matches.firstOrNull { parseBrowserGoal(it) != null || parseCommand(it, spoken = true) != null }
                 command = recognized?.let { parseCommand(it, spoken = true)?.asText() ?: it } ?: matches.first()
                 voiceDraftPage = page
@@ -292,7 +332,7 @@ private fun PrototypeBrowser(lifecycle: Lifecycle) {
         }
     }
 
-    fun runCommand() {
+    fun runCommand(details: Map<String, String>? = null) {
         if (agentJob != null) {
             stopAgent()
             return
@@ -308,16 +348,8 @@ private fun PrototypeBrowser(lifecycle: Lifecycle) {
             voiceDraftPage = null
             return
         }
-        if (externalRequest(command)) {
-            rejectRequest()
-            return
-        }
         val pending = pendingGoal?.takeIf { it.page == page }
-        val local = when {
-            pending == null -> localSearch(command)
-            pending.question == dateQuestion -> localSearch("${pending.request} $command")
-            else -> null
-        }
+        val local = details
         val code = pending?.let { stationAnswer(it.question, command) }
         val endpoint = when {
             cloudEndpoint != null -> cloudEndpoint
@@ -327,12 +359,12 @@ private fun PrototypeBrowser(lifecycle: Lifecycle) {
         val directFormCommand = command.trimStart().let {
             it.startsWith("highlight ", ignoreCase = true) || it.startsWith("fill ", ignoreCase = true)
         }
-        val parsed = if (pending == null && (endpoint == null || directFormCommand)) parseCommand(command) else null
+        val parsed = if (details == null && pending == null && (endpoint == null || directFormCommand)) parseCommand(command) else null
         if (parsed == null) {
-            val goal = parseBrowserGoal(command)
+            val goal = if (details == null) parseBrowserGoal(command) else null
             val useModel = endpoint != null && (pending != null || goal?.singleOrNull()?.action != "read")
             if (!useModel && (goal == null || command.trimStart().startsWith("find ", ignoreCase = true))) {
-                if (routeGoal(command) == null) rejectRequest() else status = "Online assistance is unavailable. Continue on the page."
+                status = "Online assistance is unavailable. Continue on the page."
                 return
             }
             focus.clearFocus()
@@ -397,7 +429,9 @@ private fun PrototypeBrowser(lifecycle: Lifecycle) {
         command = request
         voiceDraftPage = webView?.url
         queuedGoal = null
-        runCommand()
+        val details = queuedDetails
+        queuedDetails = null
+        runCommand(details)
     }
     LaunchedEffect(autoRun) {
         if (autoRun) {
@@ -406,12 +440,12 @@ private fun PrototypeBrowser(lifecycle: Lifecycle) {
         }
     }
     LaunchedEffect(listenAgain) {
-        if (listenAgain && !listening && (pendingGoal != null || travelQuestion.isNotBlank())) {
+        if (listenAgain && !listening && (pendingGoal != null || homeContext.isNotBlank())) {
             listenAgain = false
             speakCommand()
         }
     }
-    BackHandler(enabled = !home || journey != null || listening || travelQuestion.isNotBlank()) {
+    BackHandler(enabled = agentJob != null || !home || journey != null || listening || homeContext.isNotBlank()) {
         when {
             listening -> cancelVoice()
             agentJob != null -> stopAgent()
@@ -582,7 +616,7 @@ private fun PrototypeBrowser(lifecycle: Lifecycle) {
         }
     }
     if (home) {
-        VoiceHome(journey, listening, language == VoiceLanguage.HINDI, homeMessage,
+        VoiceHome(journey, listening, language == VoiceLanguage.HINDI, homeMessage, busy = agentJob != null,
             onSpeak = { speakCommand() },
             onLanguage = {
                 language = if (language == VoiceLanguage.ENGLISH) VoiceLanguage.HINDI else VoiceLanguage.ENGLISH

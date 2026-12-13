@@ -35,34 +35,25 @@ internal fun retrySeconds(header: String?): Long {
 internal class ModelBrowserAgent(
     private val script: String,
 ) {
-    private var blockedUntil = 0L
-    private var limitedEndpoint = ""
-
     private suspend fun requestPlan(
         endpoint: String, input: JSONObject,
         report: (String) -> Unit,
     ): JSONObject {
         if (endpoint == localEndpoint) throw PlannerFailure("I couldn't finish this step locally. Continue on the page.")
-        repeat(2) { attempt ->
-            if (limitedEndpoint == endpoint) {
-                val remaining = blockedUntil - SystemClock.elapsedRealtime()
-                if (remaining > 30_000) throw PlannerFailure("Online assistance is rate-limited. Try again in ${(remaining + 59_999) / 60_000} min.")
-                if (remaining > 0) {
-                    report("Online assistance is busy. Retrying in ${(remaining + 999) / 1000} seconds…")
-                    delay(remaining)
-                }
-            }
-            try {
-                return withContext(Dispatchers.IO) { plan(endpoint, input) }
-            } catch (limited: RateLimited) {
-                limitedEndpoint = endpoint
-                blockedUntil = SystemClock.elapsedRealtime() + limited.seconds * 1000
-                if (attempt > 0 || limited.seconds > 30) {
-                    throw PlannerFailure("Online assistance is rate-limited. Try again in ${limited.seconds} seconds.")
-                }
-            }
+        return try {
+            withContext(Dispatchers.IO) { plan(endpoint, input) }
+        } catch (limited: RateLimited) {
+            val message = "Online assistance is busy. Try again in ${limited.seconds} seconds."
+            report(message)
+            throw PlannerFailure(message)
         }
-        error("Unexpected retry state")
+    }
+
+    suspend fun interpret(endpoint: String, goal: String): Map<String, String> {
+        val input = JSONObject().put("service", "home").put("goal", goal)
+            .put("today", LocalDate.now().toString())
+        val result = requestPlan(endpoint, input, {})
+        return result.keys().asSequence().associateWith { result.optString(it) }
     }
 
     suspend fun run(
@@ -87,7 +78,7 @@ internal class ModelBrowserAgent(
             var snapshot = waitForPage(view, ready)
                 ?: return AgentOutcome("The page did not become ready. Check the browser and try again.")
             // Some mobile sites hydrate their tiles after WebView reports page completion.
-            if (index == 0 && (local != null || endpoint != localEndpoint) && routeGoal(goal) != null) {
+            if (index == 0 && local != null) {
                 val deadline = SystemClock.elapsedRealtime() + 4500
                 while (snapshot.optString("state") == "ready" &&
                     snapshot.optJSONObject("page")?.let(::detectService) == null &&
@@ -101,11 +92,18 @@ internal class ModelBrowserAgent(
             val fingerprint = snapshot.optString("fingerprint")
             val action = try {
                 val service = detectService(page)
-                if (!checkedService && service != null && (endpoint != localEndpoint || local?.get("service") == service)) {
+                if (!checkedService && service != null && (local == null || local["service"] == service)) {
                     checkedService = true
                     val input = JSONObject().put("service", service).put("goal", goal).put("today", LocalDate.now().toString())
                     val route = if (local != null && local["service"] == service) JSONObject(local)
                         else requestPlan(endpoint, input, report)
+                    if (service == "flight") {
+                        for (field in listOf("origin", "destination")) {
+                            val name = route.optString(field)
+                            val airport = airports.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }
+                            if (airport != null) route.put(field, airport.value)
+                        }
+                    }
                     val question = route.optString("question")
                     if (question.replace('’', '\'') == "I can't help with that.") return AgentOutcome(question)
                     if (question.isNotBlank()) return AgentOutcome(question, needsReply = true)
@@ -162,11 +160,17 @@ internal class ModelBrowserAgent(
                     if (target.matches(Regex("(?i)search (flights|trains|buses)"))) {
                         var changed = false
                         val initialUrl = view.url
-                        withTimeoutOrNull(15_000) {
+                        val irctcSearch = page.optString("host").removePrefix("www.") in
+                            setOf("air.irctc.co.in", "bus.irctc.co.in")
+                        withTimeoutOrNull(if (irctcSearch) 35_000L else 15_000L) {
                             while (!changed) {
                                 delay(450)
                                 val current = waitForPage(view, ready)?.optJSONObject("page") ?: continue
                                 val text = current.optString("text")
+                                if (irctcSearch) {
+                                    changed = current.optBoolean("hasTravelResults")
+                                    continue
+                                }
                                 changed = text.length > 80 && text != page.optString("text") &&
                                     (view.url != initialUrl || current.optString("title") != page.optString("title") ||
                                         detectService(current) == null && Regex("(?i)results|available|no (flights|buses|trains)").containsMatchIn(text))
@@ -310,6 +314,6 @@ internal class ModelBrowserAgent(
         }
     }
 
-    private class PlannerFailure(message: String) : Exception(message)
+    class PlannerFailure(message: String) : Exception(message)
     private class RateLimited(val seconds: Long) : Exception()
 }

@@ -1,7 +1,7 @@
 # Deploy the VoiSeva planner on Render
 
 1. In Render choose **New → Blueprint**, connect this GitHub repository, select branch `codex/voice-first-india` and use the root `render.yaml`. For a manual Node web service use root directory `planner`, build command `node --test server.test.mjs`, start command `node server.mjs` and health check `/health`.
-2. Set `GROQ_API_KEY` in Render. Leave `VOISEVA_RELAY_TOKEN` unset so the app can open anonymous sessions. The default Groq model is `openai/gpt-oss-120b`. To override it set `VOISEVA_MODEL` to a model supporting strict structured outputs.
+2. Set `GROQ_API_KEY` in Render. Leave `VOISEVA_RELAY_TOKEN` unset so the app can open anonymous sessions. The browser planner defaults to `openai/gpt-oss-120b`. Intent and detail extraction default to `openai/gpt-oss-20b`. Set `VOISEVA_MODEL` or `VOISEVA_INTENT_MODEL` to override them with models supporting strict structured outputs.
 3. Open the assigned HTTPS URL with `/health` appended. Expect `{"ready":true}`. This checks the presence of the key. Run a real planner request to verify provider access.
 4. From the repository root in PowerShell, replace the example origin with the actual Render address, without a path.
 
@@ -10,7 +10,11 @@ cd android
 .\gradlew.bat :app:assembleDebug "-PVOISEVA_PLANNER_URL=https://YOUR-SERVICE.onrender.com"
 ```
 
-Install `android/app/build/outputs/apk/debug/app-debug.apk` for testing. Use the same property for a signed release. The APK contains the public URL. Changing it requires rebuilding. Rotating the provider key only requires updating Render. Without the URL the app runs local commands only.
+Install `android/app/build/outputs/apk/debug/app-debug.apk` for testing. Use the same property for a signed release. The APK contains the public URL. Changing it requires rebuilding. Rotating the provider key only requires updating Render. The home assistant requires this URL. Local browser demo commands remain available.
+
+## Optional backup key
+
+Add `GROQ_API_KEY_BACKUP` as a secret in the Render service’s **Environment** settings. Use a key authorized for the same Groq project. When Groq rejects the primary credential with HTTP 401, the server tries the backup and keeps using it after a successful response. HTTP 429 applies a shared cooldown for that model on the running server.
 
 ## Usage and privacy
 

@@ -18,6 +18,11 @@ class LocalSearchTest {
             parse("Find a bus from Mumbai to Pune today"))
     }
 
+    @Test fun irctcTravelModes() {
+        assertEquals("BOM", parse("Find an IRCTC Air flight from Mumbai to Delhi tomorrow")?.get("origin"))
+        assertEquals("Pune", parse("Book an IRCTC bus from Mumbai to Pune tomorrow")?.get("destination"))
+    }
+
     @Test fun datesAndClarifications() {
         val goal = "Flight from Mumbai to Delhi"
         assertEquals(dateQuestion, parse(goal)?.get("question"))

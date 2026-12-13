@@ -5,7 +5,7 @@ import java.time.Month
 import java.time.format.TextStyle
 import java.util.Locale
 
-private val airports = mapOf(
+internal val airports = mapOf(
     "Delhi" to "DEL", "Mumbai" to "BOM", "Bengaluru" to "BLR", "Kolkata" to "CCU",
     "Chennai" to "MAA", "Hyderabad" to "HYD", "Jaipur" to "JAI", "Lucknow" to "LKO",
     "Pune" to "PNQ", "Ahmedabad" to "AMD", "Guwahati" to "GAU", "Patna" to "PAT",

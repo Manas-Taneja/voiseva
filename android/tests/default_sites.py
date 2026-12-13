@@ -128,9 +128,17 @@ def run(browser, service, local=False):
             page.wait_for_url(lambda current: urlparse(current).path != urlparse(url).path, timeout=15000)
             if service in ("flight", "bus"):
                 print(page.url[:180], flush=True)
-                page.get_by_text(re.compile("view prices" if service == "flight" else "select seats?|view seats?", re.I)).first.wait_for(timeout=35000)
+                if service == "bus":
+                    card = page.locator(".search-result-card:visible").first
+                    card.get_by_text(re.compile(r"^select seats?$", re.I)).first.wait_for(timeout=35000)
+                    assert "₹" in card.inner_text()
+                    print("First listed bus", card.inner_text().splitlines()[0], flush=True)
+                else:
+                    page.get_by_text(re.compile("view prices", re.I)).first.wait_for(timeout=35000)
             else:
                 page.wait_for_timeout(3200)
+            if service in ("flight", "bus"):
+                assert act("inspect")["page"]["hasTravelResults"]
             body = page.locator("body").inner_text().lower()
             print(service, page.url[:120], body[:125], flush=True)
             if service == "flight":
@@ -150,7 +158,8 @@ def run(browser, service, local=False):
             else:
                 assert urlparse(page.url).hostname == "www.bus.irctc.co.in"
                 query = parse_qs(urlparse(page.url).query)
-                assert query["originCity"] == ["Mumbai"] and query["destinationCity"] == ["Pune"]
+                assert query["originCity"] == [route["origin"]] and query["destinationCity"] == [route["destination"]]
+                assert query["originCityCode"][0].isdigit() and query["destinationCityCode"][0].isdigit()
                 assert query["departDate"] == [date.fromisoformat(route["date"]).strftime("%d-%m-%Y")]
             print("PASS", service, flush=True)
             return

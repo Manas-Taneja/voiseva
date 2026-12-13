@@ -97,3 +97,25 @@ internal fun needsTravelMode(text: String) = !externalRequest(text) && (
         Regex("""(?i)\bfrom .+ to .+""").containsMatchIn(text) ||
         text.trim().lowercase() in listOf("book a ticket", "ticket", "टिकट")
     )
+
+internal fun interpretedJourney(goal: String, plan: Map<String, String>): Journey? {
+    val service = Service.entries.firstOrNull { it.name.equals(plan["intent"], ignoreCase = true) } ?: return null
+    val points = listOf("origin", "destination").mapNotNull { field ->
+        cities.firstOrNull { city ->
+            city.name.equals(plan[field], ignoreCase = true) ||
+                (service == Service.FLIGHT && plan[field] != null && airports[city.name] == plan[field])
+        }
+    }
+    val journey = Journey(service, goal, points = points)
+    val provider = plan["provider"] ?: return journey
+    val url = when (service to provider) {
+        Service.FLIGHT to "IndiGo" -> "https://www.goindigo.in/"
+        Service.FLIGHT to "Air India" -> "https://www.airindia.com/"
+        Service.FLIGHT to "MakeMyTrip" -> "https://www.makemytrip.com/flights/"
+        Service.BUS to "redBus" -> "https://www.redbus.in/"
+        Service.BUS to "AbhiBus" -> "https://www.abhibus.com/"
+        Service.HOSPITAL to "Practo" -> "https://www.practo.com/"
+        else -> return journey
+    }
+    return journey.copy(provider = provider, url = url)
+}
