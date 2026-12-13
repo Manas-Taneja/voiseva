@@ -10,9 +10,9 @@ VoiSeva helps people fill public-service forms by speaking. In the ORS appointme
 
 Open the demo and choose **Bolna shuru karein** to speak or **Likhkar shuru karein** to type. Start with **“Delhi”**, then try these two replies.
 
-| “Near Malviya Nagar” | “The first one” |
+| “Near New Delhi railway station” | “The first one” |
 | --- | --- |
-| ![Three listed hospitals ranked by straight-line distance from Malviya Nagar](docs/images/hospitals.png) | ![The assistant keeps the selected hospital and search area and asks whether this is a first visit](docs/images/selected.png) |
+| ![Three listed hospitals ranked by straight-line distance from New Delhi railway station](docs/images/station-list.png) | ![The assistant keeps the selected hospital and search area and asks whether this is a first visit](docs/images/station-selected.png) |
 | VoiSeva matches nearby hospitals to the portal list. Distances are straight-line estimates. | The assistant selects the first result, shows a map link and continues to the next question. |
 
 At the calendar, ask **“कौन से कौन से दिन हैं?”** to hear the available dates before choosing one.
