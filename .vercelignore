@@ -6,6 +6,6 @@ tools
 Dockerfile
 docker-compose.yml
 .dockerignore
-server.mjs
+/server.mjs
 android
 render.yaml
