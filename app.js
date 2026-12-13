@@ -1,16 +1,21 @@
 "use strict";
 
 const $ = id => document.getElementById(id);
-const byStep = [["state", "hospital", "department"], patientFields, ["otp"], ["date", "slot"]];
+// The form comes from forms/*.js: ?form=ration picks forms/ration.js; the default is the OPD form.
+const FORMS = globalThis.VOISEVA_FORMS || {};
+const FORM = FORMS[new URLSearchParams(window.location.search).get("form")] || FORMS.opd || Object.values(FORMS)[0];
+globalThis.VOISEVA_FORM = FORM;   // the offline interpreter reads it too
+const F = FORM.fields;
+const byStep = FORM.steps.map(step => step.fields);
 const allFields = byStep.flat();
-const stepTitles = ["Hospital & department", "Patient details", "Mobile verification", "Date & time"];
-const stepDescriptions = [
-  "Select the hospital and specialty for this visit.",
-  "Enter the details of the person attending the appointment.",
-  "Enter the six-digit code. Use 123456 for this demo.",
-  "Choose an available date and time for your visit.",
-];
-const sizes = { age: 3, mobile: 10, aadhaar: 4, otp: 6 };
+const stepCount = byStep.length;
+const openingFields = FORM.opening?.fields || [];
+const firstAfterOpening = allFields.find(key => !openingFields.includes(key));
+const typeOf = key => F[key]?.type;
+const isNumberField = key => ["digits", "otp"].includes(typeOf(key));   // read on the device only; never sent to a model
+const otpField = allFields.find(key => typeOf(key) === "otp");
+const sizeOf = key => F[key]?.size || (typeOf(key) === "number" ? String(F[key].max ?? 999).length : 0);
+const optionNames = key => Array.isArray(F[key]?.options) ? F[key].options : Object.keys(F[key]?.options || {});
 const micErrors = {
   "not-allowed": "Microphone access blocked. Check browser and device permissions.",
   "service-not-allowed": "The browser blocked its speech recognition service.",
@@ -31,7 +36,7 @@ const digitLocales = {
 };
 
 let values = {};
-let field = "location";
+let field = "start";        // "start": the open first question; "confirmStart": its read-back
 let pending = null;
 let editing = false;
 let suggestions = [];
@@ -41,6 +46,16 @@ let locale = "hi-IN";
 let rate = 1;
 let screen = 1;
 let bookingId = "";
+let bookedDate = "";
+let originalBooking = null;
+let turnVersion = 0;
+const managesBooking = FORM.manageBooking;
+const bookingCommands = {
+  confirm: /^(?:yes (?:please )?book(?: (?:it|the appointment))?|(?:हाँ|हां) (?:अपॉइंटमेंट )?बुक कर (?:दो|दीजिए|दीजिये|दें)|(?:haan|han|ha) (?:appointment )?book kar (?:do|dijiye|dijie)|ஆம் முன்பதிவு செய்யுங்கள்|అవును బుక్ చేయండి|হ্যাঁ বুক করুন|हो बुक करा|അതെ ബുക്ക് ചെയ്യൂ)$/u,
+  cancel: /^(?:(?:cancel|रद्द करें|रद्द कर दीजिए|रद्द कर दो|cancel kar do)(?: (?:my|the))?(?: (?:booking|appointment))?)$/u,
+  confirmCancel: /^(?:yes cancel(?: (?:it|the appointment))?|(?:हाँ|हां) (?:अपॉइंटमेंट )?रद्द कर (?:दो|दीजिए|दीजिये|दें)|(?:haan|han|ha) cancel kar (?:do|dijiye))$/u,
+  reschedule: /^(?:reschedule(?: (?:it|my appointment|the appointment))?|(?:अपॉइंटमेंट की )?तारी[ख़]+ बदल (?:दो|दीजिए|दीजिये)|(?:date|tareekh) badal (?:do|dijiye))$/u,
+};
 let failures = 0;
 let manual = false;
 let micError = null;
@@ -51,9 +66,13 @@ let emptyRetries = 0;
 let llmOn = false;
 let sttOn = false;          // a speech key is set on the server: record audio and send it there instead of Chrome
 let forceSummary = false;   // read the whole booking summary again on request
+// Bad venue internet: after a failed model call, the offline interpreter answers for a minute instead of
+// making every reply wait for a timeout; after two failed transcriptions, Chrome speech takes over.
+let modelDownUntil = 0;
+let sttFailures = 0;
 const m_repeat = r => r.intent === "repeat" || (r.intent === "unknown" && r.value === "repeat");        // set from /api/status; false means offline interpreter only
 let prefill = {};         // details the user volunteered early, offered when we reach that question
-const llmFields = ["location", "state", "hospital", "department", "confirmLocation", "name", "age", "gender", "date", "slot", "review", "chooseEdit"];
+const llmFields = ["start", "confirmStart", "review", "chooseEdit", ...allFields.filter(key => !isNumberField(key))];
 let timer;
 let recognition;
 let voiceTurn = false;
@@ -61,11 +80,17 @@ let speechVersion = 0;
 let transcript = "";
 let confidence = null;
 let currentSpeech = "";
-let expectedAIIMS = false;
+
+// Text in each language is either an array in localeColumns order or an object keyed by column.
+function pickColumn(entry, column) {
+  if (!entry) return undefined;
+  return Array.isArray(entry) ? entry[localeColumns.indexOf(column)] : entry[column];
+}
 
 function localized(key, spoken = false) {
   const column = spoken && locale === "hi-IN" ? "hiSpeech" : locale;
-  return prompts[key][localeColumns.indexOf(column)];
+  const entry = FORM.prompts?.[key] || F[key]?.ask || prompts[key];
+  return pickColumn(entry, column) ?? pickColumn(entry, "en-IN");
 }
 
 function pair(caption, speech = caption) {
@@ -83,12 +108,11 @@ function combine(...parts) {
 
 function speakable(text) {
   const hindi = locale === "hi-IN";
-  return String(text)
-    // "AIIMS" was spelled out letter by letter by Hindi voices.
-    .replace(/AIIMS/g, hindi ? "एम्स" : "Aims")
-    .replace(/IGIMS/g, "I G I M S")
-    // Booking IDs: say "O P D" and the digits one by one.
-    .replace(/OPD-(\d{4})-(\d+)/g, (_, year, id) => `O P D, ${year}, ${id.split("").join(" ")}`);
+  let out = String(text);
+  // The form's pronunciations ("AIIMS" was spelled out letter by letter by Hindi voices).
+  for (const rule of FORM.speak || []) out = out.replace(new RegExp(rule.find, "g"), hindi ? (rule.hi ?? rule.say) : (rule.other ?? rule.say));
+  // Booking or application IDs: say the letters ("O P D") and the digits one by one.
+  return out.replace(/\b([A-Z]{2,})-(\d{4})-(\d+)/g, (_, letters, year, id) => `${letters.split("").join(" ")}, ${year}, ${id.split("").join(" ")}`);
 }
 
 function speak(text) {
@@ -96,7 +120,7 @@ function speak(text) {
   const version = ++speechVersion;
   const nextTurn = () => {
     // Chrome reports the end of speech slightly before the audio finishes; wait so the mic doesn't record our own voice.
-    if (voiceTurn && version === speechVersion && !micError && field !== "booked") {
+    if (voiceTurn && version === speechVersion && !micError && field !== "cancelled") {
       setTimeout(() => { if (version === speechVersion && !recognition) listen(); }, sttOn ? 600 : 0);
     }
   };
@@ -129,21 +153,17 @@ function speak(text) {
 }
 
 function readValue(key, value, spoken) {
-  if (key === "department" && value === "Orthopaedics" && locale === "hi-IN") {
-    return spoken ? "हड्डी का विभाग" : "haddi ka vibhag";
+  const f = F[key] || {};
+  const column = spoken && locale === "hi-IN" ? "hiSpeech" : locale;
+  // A value can have its own wording per language ("Orthopaedics" is "हड्डी का विभाग" in Hindi).
+  const said = pickColumn(f.say?.[value], column);
+  if (said) return said;
+  if (f.type === "date" && FORM.schedule && (spoken || locale !== "hi-IN")) {
+    const date = FORM.schedule().find(day => day.label === value)?.date;
+    if (date) return new Intl.DateTimeFormat(locale, { timeZone: "UTC", day: "numeric", month: "long" }).format(date);
   }
-  if (key === "slot") {
-    const labels = value === "Morning"
-      ? ["Subah", "सुबह", "Morning", "காலை", "ఉదయం", "সকাল", "सकाळ", "രാവിലെ"]
-      : ["Dopahar", "दोपहर", "Afternoon", "மதியம்", "మధ్యాహ్నం", "দুপুর", "दुपार", "ഉച്ചയ്ക്ക്"];
-    return labels[localeColumns.indexOf(spoken && locale === "hi-IN" ? "hiSpeech" : locale)];
-  }
-  if (key === "date") {
-    const month = ["December", "दिसंबर", "December", "டிசம்பர்", "డిసెంబర్", "ডিসেম্বর", "डिसेंबर", "ഡിസംബർ"];
-    return value.split(" ")[0] + " " + month[localeColumns.indexOf(spoken && locale === "hi-IN" ? "hiSpeech" : locale)];
-  }
-  if (["mobile", "aadhaar", "otp"].includes(key)) {
-    const groups = key === "otp" ? (value.match(/.{1,2}/g) || []) : [value];
+  if (isNumberField(key)) {
+    const groups = f.type === "otp" ? (value.match(/.{1,2}/g) || []) : [value];
     const localeDigits = digitLocales[locale]?.split(" ");
     return groups.map(group => [...group].map(digit => spoken && localeDigits ? localeDigits[Number(digit)] : digit).join(" ")).join(", ");
   }
@@ -151,49 +171,78 @@ function readValue(key, value, spoken) {
 }
 
 function fieldReadback(key, value, withLabel = true) {
-  const index = allFields.indexOf(key);
-  const label = translatedFields[locale]?.[index] || fieldNames[key];
-  const speechLabel = locale === "hi-IN" ? translatedFields.hiSpeech[index] : label;
+  const labels = F[key]?.labels || {};
+  const label = labels[locale] || F[key].label;
+  const speechLabel = locale === "hi-IN" ? labels.hiSpeech || label : label;
   return pair(
     (withLabel ? label + " " : "") + readValue(key, value, false),
     (withLabel ? speechLabel + " " : "") + readValue(key, value, true),
   );
 }
 
-function locationReadback() {
-  const name = values.hospital === "AIIMS New Delhi" && locale === "hi-IN" ? "AIIMS Delhi" : values.hospital;
-  const department = fieldReadback("department", values.department, false);
-  return pair(`${name}, ${department.caption}.`, `${name}, ${department.speech}।`);
+// The opening answers read back together; a value implied by another (the hospital's state) is left out.
+function startReadback() {
+  const shown = openingFields.filter(key => values[key] && !openingFields.some(other => F[other].parent === key && values[other]));
+  const parts = shown.map(key => {
+    const short = F[key].short?.[values[key]]?.[locale];
+    return short ? pair(short) : fieldReadback(key, values[key], false);
+  });
+  return pair(parts.map(p => p.caption).join(", ") + ".", parts.map(p => p.speech).join(", ") + "।");
 }
 
 function currentQuestion() {
-  if (field === "location") return message("welcome");
+  if (field === "start") return message("welcome");
   if (field === "chooseEdit") return message("edit");
+  if (field === "review" && originalBooking) return combine(
+    pair("Confirm the reschedule.", locale === "hi-IN" ? "नई तारीख़ की पुष्टि कीजिए।" : "Confirm the reschedule."), message("book"));
   if (field === "review") return message("book");
-  if (field === "booked") return combine(message("booked"), pair(bookingId, [...bookingId.replaceAll("-", "")].join(" ")));
-  if (field === "confirmLocation") {
-    return combine(locationReadback(), locale === "hi-IN" ? pair("Sahi hai?", "सही है?") : message("right"));
+  if (field === "cancelBooking") return pair(
+    "Cancel this appointment? Say: Yes, cancel it.",
+    locale === "hi-IN" ? "अपॉइंटमेंट रद्द करने के लिए बोलिए: हाँ, रद्द कर दीजिए।" : "To cancel, say: Yes, cancel it.",
+  );
+  if (field === "cancelled") return pair("Demo appointment cancelled.", locale === "hi-IN" ? "अपॉइंटमेंट रद्द हो गया।" : "Demo appointment cancelled.");
+  if (field === "booked") {
+    const receipt = combine(message("booked"), pair(bookingId, [...bookingId.replaceAll("-", "")].join(" ")));
+    return managesBooking ? combine(receipt, pair("Say cancel or reschedule.",
+      locale === "hi-IN" ? "रद्द करने या तारीख़ बदलने के लिए बोलिए।" : "Say cancel or reschedule.")) : receipt;
+  }
+  if (field === "date" && FORM.schedule) {
+    const next = FORM.schedule().find(day => day.slots.length);
+    const english = "Next available: " + next.label + ", " + next.slots[0].toLowerCase() + ". Which date?";
+    const hindi = combine("पहली खाली तारीख़", fieldReadback("date", next.label, false), fieldReadback("slot", next.slots[0], false), "। कौन सी तारीख़ चाहिए?");
+    return pair(english, locale === "hi-IN" ? hindi.speech : english);
+  }
+  if (field === "slot" && optionsFor("slot").length === 1 && !pending) {
+    const slot = fieldReadback("slot", optionsFor("slot")[0], false);
+    return pair(`One slot is available: ${slot.caption}.`, slot.speech + (locale === "hi-IN" ? " का समय खाली है।" : " is available."));
+  }
+  if (field === "confirmStart") {
+    return combine(startReadback(), locale === "hi-IN" ? pair("Sahi hai?", "सही है?") : message("right"));
   }
   if (pending) {
     const entry = fieldReadback(field, pending.value);
     return combine(pair(entry.caption + ".", entry.speech + "."), message("right"));
   }
+  if (F[field]?.choiceHelp) return choicePrompt(field);
   if (suggestions.length) return combine(message("noMatch"), suggestions.join(", ") + ".");
-  if (field === "hospital" && values.state && locale === "hi-IN") {
-    // State already known: name its hospitals in the question instead of an open "which hospital?".
-    const names = optionsFor("hospital").map(name => name.replace("AIIMS", "एम्स"));
-    return pair(`${values.state} mein kaunsa aspatal? ${optionsFor("hospital").join(" ya ")}?`, `${values.state === "Delhi" ? "दिल्ली" : values.state === "Bihar" ? "बिहार" : "उत्तर प्रदेश"} में कौनसा अस्पताल? ${names.join(" या ")}?`);
+  const f = F[field];
+  if (f?.askWithin && values[f.parent] && locale === "hi-IN") {
+    // Parent already known (the state): name its options in the question instead of an open "which hospital?".
+    const parent = values[f.parent];
+    const parentSpeech = pickColumn(F[f.parent].say?.[parent], "hiSpeech") || parent;
+    return pair(f.askWithin.caption.replace("{parent}", parent).replace("{options}", optionsFor(field).join(" ya ")),
+      f.askWithin.speech.replace("{parent}", parentSpeech).replace("{options}", optionsFor(field).join(" या ")));
   }
-  if (field === "otp" && partialOtp) return message("moreOtp");
-  if (["mobile", "aadhaar"].includes(field) && partialOtp) return combine([...partialOtp].join(" ") + ".", message("moreDigits"));
+  if (typeOf(field) === "otp" && partialOtp) return message("moreOtp");
+  if (typeOf(field) === "digits" && partialOtp) return combine([...partialOtp].join(" ") + ".", message("moreDigits"));
   return message(field);
 }
 
 function activeScreen() {
   const index = byStep.findIndex(fields => fields.includes(field));
   if (index >= 0) return index + 1;
-  if (field === "booked") return 6;
-  if (["review", "chooseEdit"].includes(field)) return 5;
+  if (["booked", "cancelBooking", "cancelled"].includes(field)) return stepCount + 2;
+  if (["review", "chooseEdit"].includes(field)) return stepCount + 1;
   return 1;
 }
 
@@ -202,15 +251,17 @@ function show(extra, { includeQuestion = !extra } = {}) {
   screen = activeScreen();
   let announcement = pair("");
   if (screen !== previousScreen) {
-    if (screen <= 4) {
+    if (screen <= stepCount) {
       const step = message("step");
-      announcement = pair(step.caption.replace("{n}", screen), step.speech.replace("{n}", screen));
+      const fill = (text, total) => text.replace("{n}", screen).replace("{total}", total);
+      // Hindi speech says the step count as a word ("चार में से चरण 2").
+      announcement = pair(fill(step.caption, stepCount), fill(step.speech, locale === "hi-IN" ? hindiNativeNumbers[stepCount] : stepCount));
     }
-    if (screen === 5) announcement = message("review");
+    if (screen === stepCount + 1) announcement = message("review");
   }
-  const summary = screen === 5 && field === "review" && (screen !== previousScreen || forceSummary)
-    ? combine(...allFields.filter(key => !["otp", "aadhaar"].includes(key)).map(key => {
-      // OTP and Aadhaar stay on screen only; never read them aloud in the summary.
+  const summary = screen === stepCount + 1 && field === "review" && (screen !== previousScreen || forceSummary)
+    ? combine(...allFields.filter(key => !F[key].quiet).map(key => {
+      // "quiet" fields (OTP, Aadhaar) stay on screen only; never read them aloud in the summary.
       const entry = fieldReadback(key, values[key]);
       return pair("", entry.speech + ".");
     }))
@@ -243,19 +294,51 @@ function button(label, action, className = "secondary", attrs = {}) {
   return element("button", { type: "button", className, onClick: action, ...attrs }, label);
 }
 
+// The choices for a field; a child field (hospital) shows only those of the chosen parent (state).
 function optionsFor(key) {
-  if (key === "state") return Object.keys(states);
-  if (key === "hospital") {
-    return hospitals.filter(item => !values.state || item.state === values.state).map(item => item.name);
-  }
-  if (key === "department") return Object.keys(departments);
-  if (key === "gender") return Object.keys(genders);
-  if (key === "slot") return Object.keys(slots);
-  return [];
+  const f = F[key];
+  if (!["choice", "date"].includes(f?.type)) return [];
+  if (key === "slot" && FORM.schedule) return FORM.schedule().find(day => day.label === values.date)?.slots || [];
+  const names = optionNames(key);
+  return f.parent && values[f.parent] ? names.filter(name => f.within?.[name] === values[f.parent]) : names;
+}
+
+// Form metadata declares which choices require the user's own answer.
+// Use the same order for the spoken options, the visible prompt and "the first one".
+function guidedOptions(key) {
+  const f = F[key];
+  const scoped = f.parent && values[f.parent];
+  const adapter = {
+    capabilities: f.parent ? [f.parent] : [],
+    discover: () => (suggestions.length ? suggestions : optionNames(key)).map(id => ({
+      id, source: FORM.id + "." + key,
+      attributes: f.parent ? { [f.parent]: f.within[id] } : {},
+    })),
+  };
+  return VoiSevaDecision.plan(adapter, {
+    constraints: scoped ? { [f.parent]: scoped } : {},
+  }).options.map(row => row.id);
+}
+
+function explicitSelection(key, text) {
+  const command = normalize(text);
+  if (/[?？]/u.test(text) || /(?:^| )(?:not|no|नहीं|नही|nahi|nahin|what|why|which|क्या|क्यों|kaunsa|kya)(?: |$)/u.test(command)) return null;
+  const matches = Object.entries(F[key].options).filter(([name, aliases]) =>
+    [name, ...aliases].some(alias => contains(command, alias)));
+  return matches.length === 1 ? matches[0][0] : null;
+}
+
+function choicePrompt(key, explain = false) {
+  const options = guidedOptions(key);
+  const help = F[key].choiceHelp;
+  const intro = explain ? pair(help[locale] || help["en-IN"], locale === "hi-IN" ? help.hiSpeech : help["en-IN"])
+    : suggestions.length ? message("noMatch") : message(key);
+  const list = spoken => options.map((name, i) => (i + 1) + ". " + readValue(key, name, spoken)).join(", ");
+  return combine(intro, pair(list(false), list(true)));
 }
 
 function markField(key) {
-  return field === key || (field === "confirmLocation" && byStep[0].includes(key));
+  return field === key || (field === "confirmStart" && openingFields.includes(key));
 }
 
 function checkmark() {
@@ -265,6 +348,7 @@ function checkmark() {
 function tapAction(action) {
   return () => {
     stopListening();
+    turnVersion++;
     action();
     // Rendering replaces the portal's controls. Restore focus for keyboard users.
     if (document.activeElement === document.body) {
@@ -275,10 +359,10 @@ function tapAction(action) {
 
 function valueControl(key, value) {
   const id = "field-" + key;
-  const label = element("label", { for: id }, fieldNames[key]);
-  if (values[key] && field !== "confirmLocation" && !(field === key && editing)) label.append(checkmark());
+  const label = element("label", { for: id }, F[key].label);
+  if (values[key] && field !== "confirmStart" && !(field === key && editing)) label.append(checkmark());
   const choices = optionsFor(key);
-  const enabled = !pending && (key === field || (field === "location" && key === "state"));
+  const enabled = !pending && (key === field || (field === "start" && key === openingFields[0]));
   const common = { id, autocomplete: "off", disabled: enabled ? null : "", "data-field": key };
   let control;
   if (choices.length) {
@@ -288,16 +372,16 @@ function valueControl(key, value) {
         if (!event.target.value) return;
         tapAction(() => takeValue(key, event.target.value))();
       },
-    }, element("option", { value: "" }, "Select " + fieldNames[key].toLowerCase()));
+    }, element("option", { value: "" }, "Select " + F[key].label.toLowerCase()));
     for (const choice of choices) control.append(element("option", { value: choice }, choice));
     control.value = value || "";
   } else {
     control = element("input", {
-      ...common, type: "text", maxlength: sizes[key] || 80, inputmode: sizes[key] ? "numeric" : "text",
-      placeholder: key === "aadhaar" ? "4 digits" : key === "otp" ? "6 digits" : "",
+      ...common, type: "text", maxlength: sizeOf(key) || (typeOf(key) === "text" ? 200 : 80), inputmode: sizeOf(key) ? "numeric" : "text",
+      placeholder: F[key].placeholder || "",
       value: value || "",
       onInput: event => {
-        if (key === "otp") displayOtp(event.target.value.replace(/\D/g, ""));
+        if (typeOf(key) === "otp") displayOtp(event.target.value.replace(/\D/g, ""));
       },
     });
   }
@@ -312,10 +396,11 @@ function displayOtp(value) {
 
 function optionButton(key, value, index) {
   const pressed = value === values[key];
-  const control = button(value, tapAction(() => takeValue(key, value)), key === "date" ? "option date-option" : "option", {
-    "aria-pressed": String(pressed), disabled: (pending && field === key) || !markField(key) ? "" : null,
+  const control = button(value, tapAction(() => takeValue(key, value)), typeOf(key) === "date" ? "option date-option" : "option", {
+    "aria-pressed": String(pressed), disabled: (pending && field === key) || !markField(key) || !optionsFor(key).includes(value) ? "" : null,
   });
-  if (key === "date") control.prepend(element("span", {}, "Option " + (index + 1)));
+  if (typeOf(key) === "date") control.prepend(element("span", {},
+    index < 0 ? "Unavailable" : index === 0 && FORM.schedule ? "Next available" : "Option " + (index + 1)));
   return control;
 }
 
@@ -326,28 +411,32 @@ function renderStep() {
     if (input?.value.trim()) tapAction(() => route(input.value, { source: "form", confidence: 1 }))();
   } });
   const grid = element("div", { className: "fields" });
-  for (const key of byStep[screen - 1]) {
-    if (key === "date" || key === "slot") continue;
-    const value = pending && field === key ? pending.value : key === "otp" ? partialOtp || values.otp : values[key];
+  const stepFields = byStep[screen - 1];
+  for (const key of stepFields) {
+    if (F[key].buttons) continue;
+    const value = pending && field === key ? pending.value : typeOf(key) === "otp" ? partialOtp || values[key] : values[key];
     grid.append(valueControl(key, value));
   }
   if (grid.childElementCount) form.append(grid);
-  if (screen === 3) {
+  const otpHere = stepFields.find(key => typeOf(key) === "otp");
+  if (otpHere) {
     const boxes = element("div", { id: "otp-boxes", className: "otp-boxes", "aria-hidden": "true" });
-    for (let i = 0; i < 6; i++) boxes.append(element("span", {}, "–"));
+    for (let i = 0; i < sizeOf(otpHere); i++) boxes.append(element("span", {}, "–"));
     form.append(boxes);
   }
-  if (screen === 4) {
-    for (const [key, choices] of [["date", dates], ["slot", Object.keys(slots)]]) {
-      form.append(element("div", { className: "option-row", role: "group", "aria-label": fieldNames[key] },
-        ...choices.map((choice, index) => optionButton(key, choice, index))));
-    }
+  // Fields shown as tap buttons (date, time slot).
+  for (const key of stepFields.filter(key => F[key].buttons)) {
+    const available = optionsFor(key);
+    const shown = key === "date" && FORM.schedule ? FORM.schedule().map(day => day.label) : available;
+    form.append(element("div", { className: "option-row", role: "group", "aria-label": F[key].label },
+      ...shown.map(choice => optionButton(key, choice, available.indexOf(choice)))));
+
   }
-  if (pending || field === "confirmLocation") {
+  if (pending || field === "confirmStart") {
     form.append(element("div", { className: "portal-actions" },
       button("Try again", tapAction(reject)), button("Yes, correct", tapAction(accept), "primary")));
-    if (field === "confirmLocation") form.append(element("div", { className: "option-row" },
-      ...byStep[0].map(key => button("Change " + fieldNames[key].toLowerCase(), tapAction(() => edit(key))))));
+    if (field === "confirmStart") form.append(element("div", { className: "option-row" },
+      ...openingFields.map(key => button("Change " + F[key].label.toLowerCase(), tapAction(() => edit(key))))));
   } else if (grid.querySelector("input:not([disabled])")) {
     form.append(element("div", { className: "portal-actions" }, element("button", { type: "submit", className: "primary" }, "Continue")));
   }
@@ -359,44 +448,54 @@ function renderReview() {
   for (const key of allFields) {
     const value = values[key] ?? "—";
     const detail = element("dd", {}, value);
-    if (field === "chooseEdit") detail.append(" ", button("Edit", tapAction(() => edit(key)), "secondary", {
-      "aria-label": "Edit " + fieldNames[key].toLowerCase(),
+    if (field === "chooseEdit" && (!originalBooking || ["date", "slot"].includes(key))) detail.append(" ", button("Edit", tapAction(() => edit(key)), "secondary", {
+      "aria-label": "Edit " + F[key].label.toLowerCase(),
     }));
-    list.append(element("div", {}, element("dt", {}, fieldNames[key]), detail));
+    list.append(element("div", {}, element("dt", {}, F[key].label), detail));
   }
   return element("div", {}, list, element("div", { className: "portal-actions" },
     button(field === "chooseEdit" ? "Back to review" : "Change an answer", tapAction(() => {
       setField(field === "review" ? "chooseEdit" : "review");
       show();
     })),
-    button("Book appointment", tapAction(book), "primary", { disabled: field !== "review" ? "" : null }),
+    button(originalBooking ? "Confirm reschedule" : FORM.page.submit, tapAction(book), "primary", { disabled: field !== "review" ? "" : null }),
   ));
 }
 
 function renderBooked() {
-  const sharedText = `VoiSeva demo booking ${bookingId}\n${values.hospital} · ${values.department}\n${values.date} 2026 · ${values.slot}`;
+  if (field === "cancelled") return button(FORM.page.again, tapAction(reset), "primary");
+  const shown = key => key === "date" && bookedDate ? bookedDate : values[key];
+  const summary = (FORM.page.summary || []).filter(key => values[key]).map(shown).join(" · ");
+  const sharedText = `${FORM.page.share} ${bookingId}\n${summary}`;
   return element("div", {},
-    element("p", { className: "eyebrow" }, "BOOKING ID"),
+    element("p", { className: "eyebrow" }, FORM.page.idLabel),
     element("p", { className: "booking-id", role: "status" }, bookingId),
-    element("p", {}, `${values.hospital} · ${values.department} · ${values.date} 2026 · ${values.slot}`),
-    element("div", { className: "portal-actions" }, button("New booking", tapAction(reset)),
-      element("a", { className: "button primary", href: "https://wa.me/?text=" + encodeURIComponent(sharedText), target: "_blank", rel: "noopener noreferrer" }, "Share on WhatsApp")),
+    element("p", {}, summary),
+    field === "cancelBooking"
+      ? element("div", { className: "portal-actions" },
+        button("Keep appointment", tapAction(keepBooking)), button("Yes, cancel appointment", tapAction(cancelAppointment), "primary"))
+      : element("div", { className: "portal-actions" }, button(FORM.page.again, tapAction(reset)),
+        ...(managesBooking ? [
+          button("Reschedule", tapAction(reschedule)),
+          button("Cancel appointment", tapAction(requestCancellation)),
+        ] : []),
+        element("a", { className: "button primary", href: "https://wa.me/?text=" + encodeURIComponent(sharedText), target: "_blank", rel: "noopener noreferrer" }, "Share on WhatsApp")),
   );
 }
 
 function appendFallback() {
   const panel = element("section", { id: "assist-controls", "aria-label": "Tap and keypad controls" });
-  const key = field === "location" ? "state" : field;
-  const visible = (manual || failures >= 2 || suggestions.length > 0) && !pending && screen <= 4 && field !== "confirmLocation";
+  const key = field === "start" ? openingFields[0] || allFields[0] : field;
+  const visible = (manual || failures >= 2 || suggestions.length > 0) && !pending && screen <= stepCount && field !== "confirmStart";
   panel.hidden = !visible;
   $("tap").setAttribute("aria-expanded", String(visible));
   if (visible) {
     const choices = suggestions.length ? suggestions : optionsFor(key);
     if (choices.length) {
-      panel.append(element("p", {}, suggestions.length ? "Suggested matches" : "Tap to choose " + fieldNames[key].toLowerCase()));
+      panel.append(element("p", {}, suggestions.length ? "Suggested matches" : "Tap to choose " + F[key].label.toLowerCase()));
       panel.append(element("div", { className: "option-row" },
         ...choices.map(value => button(value, tapAction(() => takeValue(key, value)), "option"))));
-    } else if (sizes[key]) {
+    } else if (sizeOf(key)) {
       panel.append(element("p", {}, "Number pad"));
       const keys = element("div", { className: "keypad" });
       for (const digit of "123456789<0x") {
@@ -404,13 +503,13 @@ function appendFallback() {
         const clear = digit === "x";
         keys.append(button(backspace ? "⌫" : clear ? "Clear" : digit, () => {
           const input = $("field-" + key);
-          input.value = clear ? "" : backspace ? input.value.slice(0, -1) : (input.value + digit).slice(0, sizes[key]);
-          if (key === "otp") displayOtp(input.value);
+          input.value = clear ? "" : backspace ? input.value.slice(0, -1) : (input.value + digit).slice(0, sizeOf(key));
+          if (typeOf(key) === "otp") displayOtp(input.value);
         }, "secondary", { "aria-label": backspace ? "Delete last digit" : clear ? "Clear digits" : digit }));
       }
       panel.append(keys);
     } else {
-      panel.append(element("p", {}, "Enter " + fieldNames[key].toLowerCase() + " above and tap Continue."));
+      panel.append(element("p", {}, "Enter " + F[key].label.toLowerCase() + " above and tap Continue."));
     }
   }
   const previousPanel = $("assist-controls");
@@ -419,24 +518,24 @@ function appendFallback() {
 }
 
 function render() {
-  $("progress").textContent = `Step ${Math.min(screen, 4)} of 4`;
+  $("progress").textContent = `Step ${Math.min(screen, stepCount)} of ${stepCount}`;
   [...$("steps").children].forEach((item, index) => {
-    const complete = byStep[index].every(key => values[key]) && !(field === "confirmLocation" && index === 0);
+    const complete = byStep[index].every(key => values[key]) && !(field === "confirmStart" && byStep[index].some(key => openingFields.includes(key)));
     item.classList.toggle("complete", complete);
-    if (Math.min(screen, 4) === index + 1 && screen !== 6) item.setAttribute("aria-current", "step");
+    if (Math.min(screen, stepCount) === index + 1 && screen !== stepCount + 2) item.setAttribute("aria-current", "step");
     else item.removeAttribute("aria-current");
     item.firstElementChild.textContent = complete ? "✓" : index + 1;
   });
-  $("portal-title").textContent = screen <= 4 ? stepTitles[screen - 1] : screen === 5 ? "Review appointment" : "Appointment booked";
-  $("portal-description").textContent = screen <= 4 ? stepDescriptions[screen - 1] : screen === 5
-    ? "Check the details before confirming your appointment."
-    : "Your demo appointment is confirmed.";
-  $("portal-content").replaceChildren(screen <= 4 ? renderStep() : screen === 5 ? renderReview() : renderBooked());
+  const review = screen === stepCount + 1, done = screen === stepCount + 2;
+  $("portal-title").textContent = field === "cancelled" ? "Appointment cancelled" : field === "cancelBooking" ? "Cancel appointment?" : review ? FORM.page.reviewTitle : done ? FORM.page.doneTitle : FORM.steps[screen - 1].title;
+  $("portal-description").textContent = field === "cancelled" ? "Your demo appointment is cancelled." : field === "cancelBooking" ? "Confirm that you want to cancel this demo appointment." : review ? FORM.page.reviewDescription : done ? FORM.page.doneDescription : FORM.steps[screen - 1].description;
+  $("portal-content").replaceChildren(review ? renderReview() : done ? renderBooked() : renderStep());
   appendFallback();
-  if (screen === 3) displayOtp(pending?.value || partialOtp || rejectedOtp || values.otp || "");
+  if (originalBooking) $("portal-content").append(button("Keep original appointment", tapAction(keepBooking)));
+  if (otpField && byStep[screen - 1]?.includes(otpField)) displayOtp(pending?.value || partialOtp || rejectedOtp || values[otpField] || "");
   $("language").value = locale;
-  $("mic").setAttribute("aria-disabled", String(micError === "unsupported" || screen === 6));
-  $("tap").hidden = screen >= 5;
+  $("mic").setAttribute("aria-disabled", String(micError === "unsupported" || (done && (!managesBooking || field === "cancelled"))));
+  $("tap").hidden = screen > stepCount;
   updateVoiceStatus();
   updateCaptions();
 }
@@ -447,6 +546,12 @@ function updateCaptions() {
   $("demo-transcript").textContent = transcript || "—";
   $("demo-language").textContent = languages[locale];
   $("confidence").textContent = confidence == null ? "—" : Math.round(confidence * 100) + "%";
+}
+
+function updateModelStatus(message) {
+  const status = $("model-status");
+  status.hidden = false;
+  status.textContent = message;
 }
 
 function updateVoiceStatus() {
@@ -511,6 +616,7 @@ async function enableLocalSpeech() {
 }
 
 function setField(key, isEdit = false) {
+  turnVersion++;
   field = key;
   editing = isEdit;
   pending = null;
@@ -527,43 +633,55 @@ function advance() {
     const early = next && prefill[next];
     if (!early) return;
     delete prefill[next];
-    if (next === "date" || next === "slot") { record(next, early); continue; }
+    if (FORM.schedule && ["date", "slot"].includes(next) && !optionsFor(next).includes(early)) return;
+    if (F[next].direct) { record(next, early); continue; }
     pending = { value: early };   // read it back for a quick "sahi?"
     return;
   }
 }
 
-function confirmLocationIfReady() {
-  if (byStep[0].every(key => values[key]) && !values.name) setField("confirmLocation");
+// After the opening answers are complete, read them back together once.
+function confirmStartIfReady() {
+  if (openingFields.length && openingFields.every(key => values[key]) && !values[firstAfterOpening]) setField("confirmStart");
   else advance();
 }
 
 function record(key, value) {
-  if (key === "state" && values.state && values.state !== value) delete values.hospital;
-  if (key === "hospital") values.state = hospitals.find(item => item.name === value).state;
-  if (key === "mobile" && values.mobile !== value) delete values.otp;
+  for (const [other, f] of Object.entries(F)) {
+    // A new parent value (state) clears its child (hospital); a new mobile number clears the OTP.
+    if (f.parent === key && values[key] && values[key] !== value) delete values[other];
+    if (f.resetBy === key && values[key] !== value) delete values[other];
+  }
+  // A child value names its parent: the hospital gives the state.
+  if (F[key]?.parent && F[key].within?.[value]) values[F[key].parent] = F[key].within[value];
   values[key] = value;
 }
 
 function takeValue(key, value) {
-  if (key === "location") key = "state";
+  if (key === "start") key = openingFields[0];
   if (!value) return;
+  if (F[key]?.choiceHelp && !optionsFor(key).includes(value)) return show(choicePrompt(key, true));
+  if (FORM.schedule && ["date", "slot"].includes(key) && !optionsFor(key).includes(value)) {
+    if (key === "slot" && !optionsFor("slot").length) {
+      delete values.date;
+      delete values.slot;
+      setField("date");
+    }
+    return show(pair("That slot is unavailable. Choose an available date or time.",
+      locale === "hi-IN" ? "यह समय उपलब्ध नहीं है। कोई खाली तारीख़ या समय चुनिए।" : "That slot is unavailable. Choose an available date or time."), { includeQuestion: true });
+  }
   failures = 0;
   suggestions = [];
-  if (field === "location") setField("state");
-  if (["state", "hospital", "department"].includes(key) && !editing && !values.name) {
+  if (field === "start") setField(openingFields[0]);
+  if (openingFields.includes(key) && !editing && !values[firstAfterOpening]) {
     record(key, value);
-    if (key === "state" && expectedAIIMS) {
-      const match = hospitals.find(item => item.state === value && item.name.startsWith("AIIMS"));
-      if (match) record("hospital", match.name);
-      expectedAIIMS = false;
-    }
-    confirmLocationIfReady();
+    FORM.hooks?.taken?.(key, value, app);
+    confirmStartIfReady();
     show();
     return;
   }
 
-  if (key === "date" || key === "slot") {
+  if (F[key].direct) {
     record(key, value);
     advance();
     const echo = fieldReadback(key, value);
@@ -571,7 +689,7 @@ function takeValue(key, value) {
     return;
   }
 
-  if (key === "otp" && value !== "123456") {
+  if (typeOf(key) === "otp" && F[key].verify && value !== F[key].verify) {
     pending = null;
     partialOtp = "";
     rejectedOtp = value;
@@ -584,10 +702,15 @@ function takeValue(key, value) {
 }
 
 function accept() {
-  if (field === "review") return book();
-  if (field === "confirmLocation") {
+  if (field === "review") return managesBooking ? show() : book();
+  if (field === "confirmStart") {
     advance();
   } else if (pending) {
+    if (FORM.schedule && field === "slot" && !optionsFor(field).includes(pending.value)) {
+      const unavailable = pending.value;
+      pending = null;
+      return takeValue(field, unavailable);
+    }
     record(field, pending.value);
     advance();
   } else {
@@ -599,9 +722,9 @@ function accept() {
 function reject() {
   if (field === "review") {
     setField("chooseEdit");
-  } else if (field === "confirmLocation") {
-    // Keep the other location values available for a single-field correction.
-    setField("hospital", true);
+  } else if (field === "confirmStart") {
+    // Keep the other opening values available for a single-field correction.
+    setField(FORM.opening.redo || openingFields[0], true);
   } else {
     pending = null;
     suggestions = [];
@@ -613,56 +736,92 @@ function reject() {
 }
 
 function edit(key) {
-  if (field === "booked") return;
+  if (field === "booked" || originalBooking && !["date", "slot"].includes(key)) return;
   setField(key, true);
   show();
 }
 
 function book() {
   if (field !== "review" || !allFields.every(key => values[key])) return;
-  bookingId = "OPD-2026-" + (10000 + Math.floor(Math.random() * 90000));
+  const day = FORM.schedule?.().find(day => day.label === values.date);
+  if (FORM.schedule && !day?.slots.includes(values.slot)) {
+    delete values.slot;
+    if (!optionsFor("slot").length) delete values.date;
+    advance();
+    return show(pair("That time is no longer available."), { includeQuestion: true });
+  }
+  if (!originalBooking) {
+    const year = FORM.schedule?.()[1].date.getUTCFullYear();
+    bookingId = FORM.idPrefix + (year ? `${year}-` : "") + (10000 + Math.floor(Math.random() * 90000));
+  }
+  bookedDate = day ? `${values.date} ${day.date.getUTCFullYear()}` : "";
+  originalBooking = null;
   setField("booked");
   transcript = "";
   confidence = null;
   show();
 }
 
-function suggest(key, query) {
-  const choices = key === "hospital"
-    ? Object.fromEntries(hospitals.filter(item => !values.state || item.state === values.state).map(item => [item.name, item.aliases]))
-    : departments;
-  suggestions = nearest(query, choices);
+function reschedule() {
+  if (field !== "booked") return;
+  originalBooking = { ...values };
+  prefill = {};
+  delete values.date;
+  delete values.slot;
+  setField("date");
   show();
 }
 
-function handleLocation(result) {
-  for (const key of byStep[0]) if (result.values[key]) record(key, result.values[key]);
-  expectedAIIMS = result.needsCity && result.needsAIIMS;
-  if (result.needsCity) {
-    setField("state");
+function keepBooking() {
+  if (originalBooking) values = originalBooking;
+  originalBooking = null;
+  setField("booked");
+  show();
+}
+
+function requestCancellation() {
+  setField("cancelBooking");
+  show();
+}
+
+function cancelAppointment() {
+  if (field !== "cancelBooking") return;
+  values = {};
+  bookingId = "";
+  bookedDate = "";
+  setField("cancelled");
+  show();
+}
+
+// The closest options to an unclear answer, shown on screen.
+function suggest(key, query) {
+  suggestions = nearest(query, Object.fromEntries(optionsFor(key).map(name => [name, F[key].options[name] || []])));
+  show();
+}
+
+// What a form's hooks may use (forms/opd.js).
+const app = { get values() { return values; }, record, setField, show, suggest, confirmStartIfReady };
+
+// The opening reply: record what it answered, then ask the first opening field still missing.
+function handleStart(result) {
+  if (FORM.hooks?.start) return FORM.hooks.start(result, app);
+  for (const key of openingFields) if (result.values[key]) record(key, result.values[key]);
+  const missing = openingFields.find(key => !values[key]);
+  if (missing) {
+    setField(missing);
     return show();
   }
-  if (!values.hospital) {
-    setField("hospital");
-    if (values.state) return show();             // the question names that state's hospitals
-    return suggest("hospital", result.query);
-  }
-  if (!values.department) {
-    setField("department");
-    if (/(doctor|specialist|department|vibhag|doktor|डॉक्टर|विभाग)/u.test(result.query)) return suggest("department", result.query);
-    return show();
-  }
-  confirmLocationIfReady();
+  confirmStartIfReady();
   show();
 }
 
 function tryDigit(result) {
   const key = field;
-  const previous = pending?.value || partialOtp || (key === "otp" ? rejectedOtp : "") || values[key] || "";
-  if (!["mobile", "aadhaar", "otp"].includes(key) || result.position < 0 || result.position >= previous.length) return show();
+  const previous = pending?.value || partialOtp || (typeOf(key) === "otp" ? rejectedOtp : "") || values[key] || "";
+  if (!isNumberField(key) || result.position < 0 || result.position >= previous.length) return show();
   const digits = [...previous];
   digits[result.position] = result.value;
-  if (key === "otp" && digits.length < sizes[key]) {
+  if (typeOf(key) === "otp" && digits.length < sizeOf(key)) {
     partialOtp = digits.join("");
     return show();
   }
@@ -676,33 +835,32 @@ function noise() {
 }
 
 
-const hospitalNames = () => hospitals.map(item => item.name);
-function cleanHospital(name) {
-  if (!name) return null;
-  const bare = String(name).replace(/\s*\(.*\)\s*$/, "").trim();
-  return hospitalNames().find(h => h.toLowerCase() === bare.toLowerCase()) || null;
-}
+// A model answer is used only if it is a valid value for the field (an option, a number in range, a name).
 function validFor(key, value) {
   if (value == null || value === "") return null;
   const v = String(value).trim();
-  if (key === "hospital") return cleanHospital(v);
-  if (key === "department") return Object.keys(departments).find(d => d.toLowerCase() === v.toLowerCase()) || null;
-  if (key === "gender") return ["Male", "Female", "Other"].find(g => g.toLowerCase() === v.toLowerCase()) || null;
-  if (key === "slot") return ["Morning", "Afternoon"].find(g => g.toLowerCase() === v.toLowerCase()) || null;
-  if (key === "date") return dates.find(d => d.toLowerCase() === v.toLowerCase()) || null;
-  if (key === "state") return Object.keys(states).find(d => d.toLowerCase() === v.toLowerCase()) || null;
-  if (key === "age") return /^\d{1,3}$/.test(v) && Number(v) <= 120 ? String(Number(v)) : null;
-  if (key === "name") return /\d/.test(v) || v.length > 60 ? null : v;
+  const f = F[key];
+  if (!f) return null;
+  if (f.type === "choice" || f.type === "date") {
+    // Exact option, or without a bracketed note on either side ("AIIMS Patna (Bihar)", "Antyodaya (AAY)" said as "Antyodaya").
+    const plain = s => s.toLowerCase().replace(/[‐-―−]/g, "-").replace(/\s+/g, " ").trim();
+    const bare = s => plain(s.replace(/\s*\(.*\)\s*$/, ""));
+    const names = optionsFor(key);
+    return names.find(name => plain(name) === plain(v)) || names.find(name => bare(name) === bare(v)) || null;
+  }
+  if (f.type === "number") return /^\d{1,3}$/.test(v) && Number(v) <= (f.max ?? 999) && Number(v) >= (f.min ?? 0) ? String(Number(v)) : null;
+  if (f.type === "name") return /\d/.test(v) || v.length > 60 ? null : v;
+  if (f.type === "text") return v.slice(0, 200);
   return null;
 }
 async function askModel(text, confirming) {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 15000);
+  const timer = setTimeout(() => ctrl.abort(), 3500);
   try {
     const res = await fetch("/api/interpret", {
       method: "POST", signal: ctrl.signal, headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ field, confirming, transcript: window.voisevaMaskNumbers ? window.voisevaMaskNumbers(window.voisevaNumberWords ? window.voisevaNumberWords(text) : text) : text,
-        known: { state: values.state || null, hospital: values.hospital || null, department: values.department || null } }),
+      body: JSON.stringify({ field, confirming, recovering: Boolean(modelDownUntil), transcript: window.voisevaMaskNumbers ? window.voisevaMaskNumbers(window.voisevaNumberWords ? window.voisevaNumberWords(text) : text) : text,
+        form: FORM.id, known: Object.fromEntries(openingFields.map(key => [key, values[key] || null])) }),
     });
     if (!res.ok) return null;
     return await res.json();
@@ -710,26 +868,33 @@ async function askModel(text, confirming) {
 }
 function fromModel(m, text) {
   if (!m || !m.intent) return null;
+  const supported = (key, value) => {
+    const valid = validFor(key, value);
+    if (F[key]?.explicitChoice && explicitSelection(key, text) !== valid) return null;
+    return valid;
+  };
   for (const [k, v] of Object.entries(m.also || {})) {
-    const ok = validFor(k, v);
+    const ok = supported(k, v);
     if (ok && !values[k] && k !== field) prefill[k] = ok;
   }
   if (m.intent === "yes" || m.intent === "no" || m.intent === "slow") return { intent: m.intent, locale };
   if (m.intent === "unknown" && m.value === "repeat") return { intent: "repeat", locale };
-  if (m.intent === "edit" && fieldTerms[m.field]) return { intent: "edit", field: m.field, locale };
-  if (field === "location" && (m.location || m.also)) {
-    // The model sometimes puts hospital/department under "also" instead of "location": accept either.
-    const loc = { ...(m.also || {}), ...Object.fromEntries(Object.entries(m.location || {}).filter(([, v]) => v)) };
-    const values = { state: validFor("state", loc.state), hospital: cleanHospital(loc.hospital), department: validFor("department", loc.department) };
-    if (values.hospital) values.state = hospitals.find(h => h.name === values.hospital).state;
-    for (const k of Object.keys(values)) if (!values[k]) delete values[k];
-    if (!Object.keys(values).length) return null;
-    const aiims = /aiims|एम्स|आईएमएस|आइम्स/i.test(text);
-    return { intent: "location", locale, values, needsCity: !values.state && aiims, needsAIIMS: aiims, query: normalize(text) };
+  if (m.intent === "edit" && F[m.field]?.terms) return { intent: "edit", field: m.field, locale };
+  if (field === "start" && (m.opening || m.also)) {
+    // The model sometimes puts opening values under "also" instead of "opening": accept either.
+    const said = { ...(m.also || {}), ...Object.fromEntries(Object.entries(m.opening || {}).filter(([, v]) => v)) };
+    const found = {};
+    for (const key of openingFields) {
+      const ok = supported(key, said[key]);
+      if (ok) found[key] = ok;
+    }
+    for (const key of openingFields) if (found[key] && F[key].within?.[found[key]]) found[F[key].parent] = F[key].within[found[key]];
+    if (!Object.keys(found).length) return null;
+    return { intent: "start", locale, values: found, ...(FORM.hooks?.fromModel?.(found, text) || {}), query: normalize(text) };
   }
   if (m.intent === "value") {
-    const key = field === "location" ? null : field;
-    const v = key && validFor(key, m.value);
+    const key = field === "start" ? null : field;
+    const v = key && supported(key, m.value);
     if (v) return { intent: "value", value: v, locale };
   }
   return null;
@@ -737,7 +902,8 @@ function fromModel(m, text) {
 
 async function route(raw, meta = {}) {
   emptyRetries = 0;
-  if (field === "booked") return;
+  if (field === "cancelled" || (field === "booked" && !managesBooking)) return;
+  const turn = ++turnVersion;
   stopListening();
   voiceTurn = meta.source === "speech";
   const text = String(raw ?? "").trim();
@@ -747,19 +913,71 @@ async function route(raw, meta = {}) {
   // so only very low scores count as noise; the model judges everything else.
   const noisy = !text || (confidence > 0 && confidence < .3);
   let result = window.voisevaInterpreter(text, {
-    field, locale, state: values.state, confirming: Boolean(pending) || ["confirmLocation", "review"].includes(field),
+    field, locale, state: values.state, form: FORM, confirming: Boolean(pending) || ["confirmStart", "review"].includes(field),
   });
-  const confirmingNow = Boolean(pending) || ["confirmLocation", "review"].includes(field);
+  if (noisy) return noise();
+  const command = normalize(text);
+  if (!pending && !originalBooking && !["booked","cancelBooking","cancelled"].includes(field)) {
+    const editable = allFields.filter(k => F[k].direct && F[k].terms && values[k] && !isNumberField(k) && k !== "date");
+    const previous = allFields[allFields.indexOf(field) - 1];
+    const fix = VoiSevaDecision.correction(text, Object.fromEntries(editable.map(k => [k,F[k].terms])),
+      editable.includes(previous) ? previous : undefined);
+    if (fix) {
+      const value = fix.value && validFor(fix.field, fix.value);
+      return value ? takeValue(fix.field, value) : edit(fix.field);
+    }
+  }
+  if (!pending && FORM.prompts?.personalAnswer && typeOf(field) === "name"
+      && (VoiSevaDecision.intent(command) || VoiSevaDecision.resolve(command, [1, 2, 3]))) {
+    return show(message("personalAnswer"), { includeQuestion: true });
+  }
+  if (!pending && (F[field]?.choiceHelp || field === "start" && F[openingFields[0]]?.choiceHelp)) {
+    const intent = VoiSevaDecision.intent(command);
+    const ordinal = VoiSevaDecision.resolve(command, [1, 2, 3]);
+    if (field !== "start" && ordinal) {
+      const option = guidedOptions(field)[ordinal - 1];
+      return option ? takeValue(field, option) : show(choicePrompt(field, true));
+    }
+    if (field === "start" && result.intent === "start") {
+      for (const key of openingFields) if (F[key].explicitChoice && !explicitSelection(key, text)) delete result.values[key];
+    }
+    if (F[field]?.explicitChoice && result.intent === "value" && !explicitSelection(field, text)) return show(choicePrompt(field, true));
+    if (intent || ordinal || /^(?:what are my options|show options|which one|क्या अंतर है|फर्क क्या है)$/u.test(command)) {
+      if (field === "start") setField(openingFields[0]);
+      return show(choicePrompt(field, true));
+    }
+  }
+  if (managesBooking) {
+    if (originalBooking && /^(?:keep original(?: appointment)?|पुरानी बुकिंग रखिए)$/u.test(command)) return keepBooking();
+    if (field === "booked") {
+      if (bookingCommands.cancel.test(command)) return requestCancellation();
+      if (bookingCommands.reschedule.test(command)) return reschedule();
+      return show();
+    }
+    if (field === "cancelBooking") {
+      if (bookingCommands.confirmCancel.test(command)) return cancelAppointment();
+      if (/^(?:no|नहीं|nahi|keep appointment)$/u.test(command)) return keepBooking();
+      return show();
+    }
+    if (field === "review" && bookingCommands.confirm.test(command)) return book();
+  }
+  const confirmingNow = Boolean(pending) || ["confirmStart", "review"].includes(field);
   // With a key, the model decides every reply; the word lists run only when no key is set.
   // The one exception is reading the digits of a mobile, Aadhaar or OTP: those never leave the page,
   // so they are parsed here, and the model only decides yes/no on the read-back (with digits masked).
-  const numberField = ["mobile", "aadhaar", "otp"].includes(field);
-  if (llmOn && !noisy && (llmFields.includes(field) || (numberField && confirmingNow))) {
-    $("voice-status").textContent = "Samajh raha hoon…";
-    const before = field;
-    let m = await askModel(text, confirmingNow);
-    if (!m && field === before) m = await askModel(text, confirmingNow);   // one retry on a timeout
-    if (field !== before) return;               // the user moved on while we waited
+  const numberField = isNumberField(field);
+  const localSelection = FORM.schedule && (["date", "slot"].includes(field) || field === "review" && result.intent === "yes");
+  if (llmOn && Date.now() > modelDownUntil && !localSelection && (llmFields.includes(field) || (numberField && confirmingNow))) {
+    $("voice-status").textContent = "Understanding your reply…";
+    const m = await askModel(text, confirmingNow);
+    if (turn !== turnVersion) return;
+    if (!m) {
+      modelDownUntil = Date.now() + 60000;
+      updateModelStatus("Connection interrupted. Continuing with offline understanding.");
+    } else if (modelDownUntil) {
+      modelDownUntil = 0;
+      updateModelStatus("Connection restored. Online understanding is back.");
+    }
     // Model unavailable (rate limit, outage, timeout): the offline interpreter's answer stands, so the booking never stalls.
     if (m) {
       const mr = fromModel(m, text);
@@ -771,7 +989,6 @@ async function route(raw, meta = {}) {
       }
     }
   }
-  if (noisy) return noise();
   if (Object.hasOwn(languages, result.locale)) locale = result.locale;
   if (result.intent === "slow") {
     rate = .72;
@@ -783,30 +1000,31 @@ async function route(raw, meta = {}) {
   if (result.intent === "digit") return tryDigit(result);
   if (result.intent === "yes") return accept();
   if (result.intent === "no") return reject();
-  if (result.intent === "location") return handleLocation(result);
-  if (result.intent === "city") {
-    expectedAIIMS = true;
-    setField("state");
-    return show();
+  if (result.intent === "start") return handleStart(result);
+  if (FORM.hooks?.intent?.(result, app)) return;
+  if (result.intent === "unavailable") {
+    return show(pair("That date is unavailable. Choose one of the available dates.",
+      locale === "hi-IN" ? "यह तारीख़ उपलब्ध नहीं है। दिखाई गई खाली तारीख़ चुनिए।" : "That date is unavailable. Choose one of the available dates."), { includeQuestion: true });
   }
   if (result.intent === "value") {
     let value = result.value;
-    if (["mobile", "aadhaar", "otp"].includes(field)) {
+    if (numberField) {
       // Speech often arrives in chunks ("123" ... "4"): keep what we have and ask for the rest.
-      if (value.length < sizes[field]) value = partialOtp + value;
-      if (value.length > 0 && value.length < sizes[field]) {
+      if (value.length < sizeOf(field)) value = partialOtp + value;
+      if (value.length > 0 && value.length < sizeOf(field)) {
         partialOtp = value;
         return show();
       }
     }
-    if (["mobile", "aadhaar", "otp"].includes(field) && value.length !== sizes[field]) {
+    if (numberField && value.length !== sizeOf(field)) {
       partialOtp = "";
       return noise();
     }
-    if (field === "age" && (!/^\d{1,3}$/.test(value) || Number(value) > 120)) return noise();
+    if (typeOf(field) === "number" && (!/^\d{1,3}$/.test(value) || Number(value) > (F[field].max ?? 999))) return noise();
     return takeValue(field, value);
   }
-  if (["department", "hospital"].includes(field) && !pending) return suggest(field, result.query || text);
+  if (F[field]?.choiceHelp && !pending && !F[field].fuzzy) return show(choicePrompt(field, true));
+  if (F[field]?.fuzzy && !pending) return suggest(field, result.query || text);
   return noise();
 }
 
@@ -847,7 +1065,7 @@ function blockMic(reason) {
 }
 
 function listen() {
-  if (field === "booked" || micError === "unsupported") return;
+  if (field === "cancelled" || field === "booked" && !managesBooking || micError === "unsupported") return;
   if (recognition) {
     // Second tap = "I'm done talking": stop() (not abort) so Chrome still delivers the final result.
     clearTimeout(timer);
@@ -906,9 +1124,9 @@ function listen() {
       armSilence();
       transcript = heard;
       updateCaptions();
-      if (field === "otp" && !pending) {
+      if (typeOf(field) === "otp" && !pending) {
         const interim = parseDigits(normalize(heard));
-        displayOtp(interim.length >= 6 ? interim : partialOtp + interim);
+        displayOtp(interim.length >= sizeOf(field) ? interim : partialOtp + interim);
       }
     }
   };
@@ -1016,11 +1234,18 @@ async function listenRecorded() {
       return;
     }
     $("voice-status").textContent = "Processing…";
-    let text = "";
+    let text = "", failed = false;
     try {
       const res = await fetch(`/api/stt?lang=${encodeURIComponent(locale)}`, { method: "POST", headers: { "Content-Type": rec.mimeType || "audio/webm" }, body: new Blob(chunks, { type: rec.mimeType || "audio/webm" }) });
       if (res.ok) text = (await res.json()).transcript || "";
-    } catch {}
+      else failed = true;
+    } catch { failed = true; }
+    sttFailures = failed ? sttFailures + 1 : 0;
+    if (sttFailures >= 2 && (window.SpeechRecognition || window.webkitSpeechRecognition)) {
+      // Deepgram is unreachable: switch to Chrome's recogniser for the rest of the session.
+      sttOn = false;
+      showSttTag("Chrome transcription (Deepgram unreachable)");
+    }
     if (!text.trim()) { voiceTurn = true; return noise(); }
     route(text, { source: "speech", confidence: 1 });
   };
@@ -1030,12 +1255,14 @@ async function listenRecorded() {
 function reset() {
   stopListening();
   prefill = {};
-  setField("location");
+  setField("start");
   values = {};
   locale = "hi-IN";
   rate = 1;
   bookingId = "";
-  expectedAIIMS = false;
+  bookedDate = "";
+  originalBooking = null;
+  FORM.hooks?.reset?.();
   transcript = "";
   confidence = null;
   manual = false;
@@ -1096,12 +1323,32 @@ new ResizeObserver(() => {
   document.documentElement.style.setProperty("--dock", document.querySelector(".assistant").offsetHeight + "px");
 }).observe(document.querySelector(".assistant"));
 
-window.voiseva = { say: text => route(text), state: () => ({ field, values: { ...values }, prefill: { ...prefill }, llm: llmOn }) };
-function showSttTag() {
+// Page text, step list and the form switcher come from the form file.
+function setUpPage() {
+  const page = FORM.page;
+  document.title = page.title;
+  $("page-eyebrow").replaceChildren(element("span"), " " + page.eyebrow);
+  $("page-heading").innerHTML = page.heading + "<span>.</span>";   // the form file is ours, not user input
+  $("page-intro").textContent = page.intro;
+  document.querySelector(".illustration .cross").classList.toggle("card", page.symbol === "card");
+  $("form-eyebrow").textContent = page.formEyebrow;
+  $("demo-input").placeholder = page.typeHint || "";
+  $("steps").replaceChildren(...FORM.steps.map((step, index) =>
+    element("li", {}, element("span", {}, String(index + 1)), element("div", {}, step.title, element("small", {}, step.short || "")))));
+  const choice = $("form-choice");
+  choice.replaceChildren(...Object.values(FORMS).map(form => element("option", { value: form.id }, form.name)));
+  choice.value = FORM.id;
+  choice.hidden = Object.keys(FORMS).length < 2;
+  choice.addEventListener("change", () => { window.location.search = "?form=" + encodeURIComponent(choice.value); });
+}
+setUpPage();
+
+window.voiseva = { say: text => route(text), state: () => ({ form: FORM.id, field, values: { ...values }, prefill: { ...prefill }, llm: llmOn }) };
+function showSttTag(note) {
   const tag = $("stt-tag");
   tag.hidden = false;
   tag.classList.toggle("sota", sttOn);
-  tag.textContent = sttOn ? "Deepgram transcription" : "Chrome transcription (fallback) · set DEEPGRAM_API_KEY for SOTA transcription";
+  tag.textContent = note || (sttOn ? "Deepgram transcription" : "Chrome transcription (fallback) · set DEEPGRAM_API_KEY for SOTA transcription");
 }
 fetch("/api/status").then(r => r.ok ? r.json() : null).then(s => { llmOn = Boolean(s && s.llm); sttOn = Boolean(s && s.stt) && Boolean(window.MediaRecorder && navigator.mediaDevices); }).catch(() => {}).finally(showSttTag);
 show();

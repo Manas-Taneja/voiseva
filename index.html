@@ -1,21 +1,28 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Ccircle cx=%228%22 cy=%228%22 r=%228%22 fill=%22%232b3fb8%22/%3E%3C/svg%3E">
+  <link rel="icon" type="image/png" href="voiseva-icon.png">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
-  <meta name="theme-color" content="#13264b">
+  <meta name="theme-color" content="#f5ece2">
   <title>VoiSeva | OPD appointment booking</title>
   <link rel="stylesheet" href="styles.css">
+  <script src="decision.js" defer></script>
   <script src="interpreter.js" defer></script>
   <script src="locales.js" defer></script>
+  <!-- Forms: one file each (see forms/README.md). Add a line here for a new form. -->
+  <script src="forms/opd.js" defer></script>
+  <script src="forms/ration.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
   <header class="site-head">
     <div class="shell head-row">
-      <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>VoiSeva</div>
+      <div class="brand"><img src="voiseva.png" alt="voiseva" width="153" height="43"></div>
+      <a class="source-link" href="https://github.com/Manas-Taneja/voiseva" target="_blank" rel="noopener noreferrer" aria-label="View VoiSeva on GitHub (opens in a new tab)">GitHub <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9"/></svg></a>
       <div class="head-actions">
+        <label class="sr-only" for="form-choice">Form</label>
+        <select id="form-choice"></select>
         <label class="sr-only" for="language">Assistant language</label>
         <select id="language">
           <option value="hi-IN">हिन्दी</option><option value="en-IN">English</option>
@@ -31,9 +38,9 @@
   <main class="shell">
     <section class="intro">
       <div class="intro-copy">
-        <p class="eyebrow"><span></span> GOVERNMENT HOSPITALS · DEMO</p>
-        <h1>Book an OPD<br> appointment<span>.</span></h1>
-        <p>Find a hospital, choose a department and book a visit with voice guidance.</p>
+        <p class="eyebrow" id="page-eyebrow"><span></span> GOVERNMENT HOSPITALS · DEMO</p>
+        <h1 id="page-heading">Book an OPD<br> appointment<span>.</span></h1>
+        <p id="page-intro">Find a hospital, choose a department and book a visit with voice guidance.</p>
       </div>
       <div class="illustration" aria-hidden="true"><div class="cross"></div><div class="halo"></div><div class="orbit one"></div><div class="orbit two"></div></div>
     </section>
@@ -51,7 +58,7 @@
 
       <section class="portal" aria-labelledby="portal-title">
         <div class="portal-head">
-          <p class="eyebrow">OPD BOOKING FORM</p>
+          <p class="eyebrow" id="form-eyebrow">OPD BOOKING FORM</p>
           <h2 id="portal-title" tabindex="-1">Hospital &amp; department</h2>
           <p id="portal-description">Select the hospital and specialty for this visit.</p>
         </div>
@@ -76,8 +83,9 @@
           <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-3 0h6"/></svg>
         </button>
         <div class="voice-copy">
-          <div class="voice-label"><span></span><strong>VoiSeva</strong><span id="voice-status" role="status">Ready to help</span><span id="stt-tag" class="stt-tag" hidden></span></div>
+          <div class="voice-label"><span></span><strong>voiseva</strong><span id="voice-status" role="status">Ready to help</span><span id="stt-tag" class="stt-tag" hidden></span></div>
           <p id="prompt" aria-live="polite" aria-atomic="true" lang="hi-Latn">Main form bharne mein madad kar sakta hoon. Mic dabaiye aur boliye.</p>
+          <p id="model-status" role="status" hidden></p>
           <p id="caption" hidden></p>
         </div>
         <div class="voice-actions">

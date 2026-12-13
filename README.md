@@ -1,6 +1,6 @@
 # VoiSeva
 
-VoiSeva lets people speak their way through a public-service form. The demo uses a mock outpatient appointment at a government hospital to show how a person can go from asking for a specialist to reviewing and confirming a booking.
+VoiSeva lets people speak their way through a public-service form. Each form is one file in [`forms/`](forms/README.md); the demo includes a mock outpatient (OPD) appointment at a government hospital and a new ration card application.
 
 Built for Build for Bharat (Wispr Flow × Scaler) under the **Public infrastructure and civic services** theme.
 
@@ -21,6 +21,15 @@ docker compose up --build
 ```
 
 Open [localhost:8080](http://localhost:8080) in Chrome.
+
+## Forms
+
+| Form | Open it |
+|---|---|
+| OPD appointment at a government hospital | [localhost:8080](http://localhost:8080) |
+| New ration card application | [localhost:8080/?form=ration](http://localhost:8080/?form=ration) |
+
+The switcher in the page header moves between them. To add a form, copy `forms/ration.js` and follow [forms/README.md](forms/README.md): a form file holds its steps, fields, the words people use for each answer, the questions in each language and the notes for the language model, so the app, the offline interpreter and the model all pick it up.
 
 ## Try it by voice
 
@@ -62,9 +71,10 @@ Use sample patient details throughout. The appointment and verification code are
 
 ## Optional local preview
 
-Without Docker, run the same server with Node 20 or newer (no dependencies):
+Without Docker, run the same server with Node 22 or newer:
 
 ```sh
+npm ci
 node server.mjs            # http://localhost:8080; reads keys from the environment if set
 ```
 
@@ -76,24 +86,39 @@ For an Android phone connected over USB, run `adb reverse tcp:8080 tcp:8080` and
 
 | Path | What it is |
 |---|---|
-| `index.html`, `styles.css`, `app.js`, `locales.js` | The mock OPD portal and the voice assistant (conversation, read-backs, mic, speech output) |
+| `forms/` | One file per form (OPD appointment, ration card); see [forms/README.md](forms/README.md) |
+| `index.html`, `styles.css`, `app.js`, `locales.js` | The mock portal and the voice assistant (conversation, read-backs, mic, speech output); messages shared by all forms |
 | `interpreter.js` | Offline interpreter: understands replies without any key; also the in-browser number and privacy pass |
-| `core.mjs` | Language-model and speech-to-text calls, shared by both servers |
+| `core.mjs` | Language-model and speech-to-text calls, shared by both servers; builds the model's instructions from the form files |
 | `server.mjs` | Node server used by Docker: static files plus `/api/status`, `/api/interpret`, `/api/stt` |
 | `api/` | The same three endpoints as Vercel functions |
 | `tools/sim/` | Conversation simulator: a model plays an Indian user (Hindi, Hinglish, Bhojpuri-tinged; stories, corrections) against the real page in jsdom |
 | `tools/stress/` | Generates Chrome-style transcripts for every field and scores the offline interpreter |
+| `tools/replay/` | Replays recorded conversations through the page and compares every question, spoken line and form value with a saved recording |
 | `docs/` | Pitch deck and the test metrics page |
 
 ## Testing
 
 ```sh
 cd tools/sim && npm install && cd ../..
+npm ci
 node server.mjs &                                     # with GROQ_API_KEY set
 VOISEVA_SERVER=http://localhost:8080 node tools/sim/sim.mjs --personas 30 --out runs.jsonl
 
 python3 tools/stress/generate.py cases.jsonl --model openai/gpt-oss-120b --per 40
 node tools/stress/score.mjs cases.jsonl
+
+# Before a change: record how the app answers earlier simulated conversations. After it: compare.
+node tools/replay/replay.mjs record runs.jsonl > golden.json      # add --model to test the model code path with a stand-in model
+node tools/replay/replay.mjs check golden.json runs.jsonl
 ```
 
 Results so far are in [docs/metrics.html](docs/metrics.html): across 190 simulated users the build had never seen, 182 booked correctly and none were booked with a wrong detail; the offline interpreter scores 94.6% on 3,040 unseen transcripts.
+
+### Shared decisions
+
+`decision.js` exposes `VoiSevaDecision` in both the standalone app and ORS extension. A read-only adapter advertises `capabilities` and implements `discover()`. Each row has a stable id, label, source, and scalar attributes. Use numbers for distance or cost and ISO dates for chronological sorting. Missing values are unknown. `plan(adapter, { constraints, order, limit })` applies exact constraints, then ascending priorities, keeping original order on ties. An unsupported priority returns an explicit unsupported status.
+
+Use a session per decision. `propose` snapshots the options, `reject` excludes the top suggestion and `accept` checks the selected ID against freshly discovered data. Only the host application may fill a field or commit an action. For factual choices like ration card type, show options and ask for the user's answer. Never rank by presumed eligibility.
+
+Chrome requires local extension scripts. When both checkouts are siblings, run `node tools/sync-decision.mjs` after editing the engine, then reload the unpacked extension. Run `node tools/sync-decision.mjs --check` to verify the packaged copy. Run `node --test *.test.mjs tools/replay/ration.test.mjs` after installing the simulator dependencies under tools/sim.

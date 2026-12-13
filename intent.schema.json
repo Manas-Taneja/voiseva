@@ -1,0 +1,159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "VoiSeva intent turn",
+  "description": "Given the latest utterance, the current visit, and the active question or displayed choices, extract only what this turn adds, changes, clears, or requests. Use prior context to resolve references without copying the existing visit into the output. Do not invent a location, diagnosis, hospital, slot, or user preference. Leave names, phone numbers, addresses, identity numbers, and verification codes to their dedicated form fields.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["changes", "request", "unresolved", "memory_proposals"],
+  "properties": {
+    "changes": {
+      "description": "Sparse changes to the current visit. An omitted property is unchanged. Null explicitly clears a property. A correction replaces the old value. An unmentioned or uncertain value should be omitted.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "goal": {
+          "enum": ["find_care", "book_visit", "reschedule_visit", "cancel_visit", null]
+        },
+        "patient_relationship": {
+          "enum": ["self", "family", "friend", "someone_else", null]
+        },
+        "reason_reported": {
+          "description": "A brief description in the user's terms. Do not infer a diagnosis or store this as a durable preference.",
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "area": {
+          "description": "The user-specified city, state, or locality, without guessed geography.",
+          "$ref": "#/$defs/nullable_phrase"
+        },
+        "hospital": {
+          "description": "A hospital the user named or selected from the displayed options.",
+          "$ref": "#/$defs/nullable_phrase"
+        },
+        "department": {
+          "description": "A department the user explicitly requested or selected. A possible department based on the reported problem is a downstream suggestion.",
+          "$ref": "#/$defs/nullable_phrase"
+        },
+        "proximity": {
+          "description": "A preference to be near a place. If the user says 'near the railway station', keep the preference and leave the station name null until it is known.",
+          "oneOf": [
+            {"type": "null"},
+            {"$ref": "#/$defs/proximity"}
+          ]
+        },
+        "date_preference": {
+          "description": "The user's date or date range as stated, such as 'tomorrow', 'after Tuesday', or 'any day this week'. Resolve against a trusted clock downstream.",
+          "oneOf": [
+            {"type": "null"},
+            {"$ref": "#/$defs/constraint"}
+          ]
+        },
+        "time_preference": {
+          "description": "The user's time or window as stated, such as 'morning' or 'after 2 pm'.",
+          "oneOf": [
+            {"type": "null"},
+            {"$ref": "#/$defs/constraint"}
+          ]
+        },
+        "travel_mode": {
+          "enum": ["walk", "car", "train", "bus", "metro", "other", null]
+        },
+        "prioritize": {
+          "description": "Move these stated criteria to the front in this order, preserving the order of the unmentioned criteria. Use null to clear the ranking only when the user discards it.",
+          "type": ["array", "null"],
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/criterion"}
+        }
+      }
+    },
+    "request": {
+      "description": "The follow-up the user wants now, if any. A booking, reschedule, or cancel request is a conversational signal and never authorizes execution. Generic acknowledgments do not constitute a request to submit.",
+      "oneOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": {
+              "enum": ["recommend", "show_options", "show_more", "compare", "explain", "select_option", "go_back", "request_booking", "request_reschedule", "request_cancellation", "forget_preference", "other"]
+            },
+            "reference": {
+              "description": "The user-facing label or reference as stated, such as 'the second one' or 'why this hospital?'. Do not invent an internal identifier.",
+              "$ref": "#/$defs/phrase"
+            }
+          }
+        }
+      ]
+    },
+    "unresolved": {
+      "description": "Ambiguities introduced by this turn that could materially change the next action. Put the missing detail here, not a scripted question. Do not repeat every unanswered field in the visit.",
+      "type": "array",
+      "maxItems": 5,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["detail", "why"],
+        "properties": {
+          "detail": {"$ref": "#/$defs/phrase"},
+          "why": {"$ref": "#/$defs/phrase"}
+        }
+      }
+    },
+    "memory_proposals": {
+      "description": "Propose only preferences the user explicitly asks to remember or describes as generally true for themselves. An isolated visit constraint never becomes a default. Confirm with the user before any proposal is saved.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "usual_area": {"$ref": "#/$defs/phrase"},
+        "usual_travel_mode": {"enum": ["walk", "car", "train", "bus", "metro", "other"]},
+        "usual_time": {"$ref": "#/$defs/phrase"},
+        "usual_priority": {"$ref": "#/$defs/criterion"}
+      }
+    }
+  },
+  "$defs": {
+    "phrase": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "nullable_phrase": {
+      "oneOf": [
+        {"type": "null"},
+        {"$ref": "#/$defs/phrase"}
+      ]
+    },
+    "strength": {
+      "description": "Use required only when the user makes the condition a must. Otherwise use preferred.",
+      "enum": ["required", "preferred"]
+    },
+    "constraint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "strength"],
+      "properties": {
+        "value": {"$ref": "#/$defs/phrase"},
+        "strength": {"$ref": "#/$defs/strength"}
+      }
+    },
+    "proximity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["landmark_type", "landmark_name", "strength"],
+      "properties": {
+        "landmark_type": {
+          "enum": ["railway_station", "metro_station", "bus_stop", "locality", "other"]
+        },
+        "landmark_name": {"$ref": "#/$defs/nullable_phrase"},
+        "strength": {"$ref": "#/$defs/strength"}
+      }
+    },
+    "criterion": {
+      "enum": ["shorter_travel", "earliest_available", "preferred_time", "lower_cost", "accessibility", "preferred_hospital"]
+    }
+  }
+}

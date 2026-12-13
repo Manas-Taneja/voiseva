@@ -10,6 +10,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const sandbox = { window: {}, console };
 vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync(path.join(root, "interpreter.js"), "utf8"), sandbox);
+vm.runInContext(fs.readFileSync(path.join(root, "forms/opd.js"), "utf8"), sandbox);
 const interpret = sandbox.window.voisevaInterpreter;
 
 const [casesFile, failFile] = process.argv.slice(2);
@@ -18,10 +19,11 @@ const cases = fs.readFileSync(casesFile, "utf8").split("\n").filter(Boolean).map
 const norm = s => String(s ?? "").normalize("NFC").replace(/\s+/g, " ").trim().toLowerCase();
 
 function check(c) {
-  const ctx = { field: c.field, locale: "hi-IN", state: c.state, confirming: Boolean(c.confirming) };
+  // The opening question was called "location" when these cases were generated; it is "start" now.
+  const ctx = { field: c.field === "location" ? "start" : c.field, locale: "hi-IN", state: c.state, confirming: Boolean(c.confirming) };
   const r = interpret(c.utterance, ctx);
   const e = c.expect;
-  if (e.intent && r.intent !== e.intent) return { ok: false, got: r };
+  if (e.intent && r.intent !== (e.intent === "location" ? "start" : e.intent)) return { ok: false, got: r };
   if (e.value !== undefined) {
     if (c.field === "name") {
       // Names: accept if the expected name is contained in what we extracted, ignoring case/space.

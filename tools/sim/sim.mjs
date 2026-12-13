@@ -1,5 +1,5 @@
 // Full-conversation simulator: an LLM plays an Indian user booking an OPD appointment,
-// talking to the real VoiSeva page (index.html + interpreter.js + locales.js + app.js) running in jsdom.
+// talking to the real VoiSeva page (index.html and its scripts) running in jsdom.
 // Usage: node tools/sim/sim.mjs --personas 40 --concurrency 12 --out runs.jsonl [--model openai/gpt-oss-120b]
 // Reads GROQ_API_KEY (and optional GROQ_BASE_URL) from env or ../../.env.
 import fs from "node:fs";
@@ -22,8 +22,10 @@ const CONC = Number(arg("concurrency", 10));
 const OUT = arg("out", "sim-runs.jsonl");
 const MAX_TURNS = 40;
 
-const html = fs.readFileSync(path.join(root, "index.html"), "utf8").replace(/<script[^>]*src=[^>]*><\/script>/g, "");
-const sources = ["interpreter.js", "locales.js", "app.js"].map(f => fs.readFileSync(path.join(root, f), "utf8"));
+const page = fs.readFileSync(path.join(root, "index.html"), "utf8");
+const html = page.replace(/<script[^>]*src=[^>]*><\/script>/g, "");
+// The page's own scripts (interpreter, locales, forms, app), in the order index.html lists them.
+const sources = [...page.matchAll(/<script[^>]*src="([^"]+)"[^>]*><\/script>/g)].map(m => fs.readFileSync(path.join(root, m[1]), "utf8"));
 
 async function llm(messages, { json = false, temperature = 0.9 } = {}) {
   for (let attempt = 0; attempt < 4; attempt++) {
