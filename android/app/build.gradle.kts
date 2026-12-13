@@ -4,6 +4,12 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose") version "2.1.20"
 }
 
+val plannerUrl = providers.gradleProperty("VOISEVA_PLANNER_URL")
+    .orElse(providers.environmentVariable("VOISEVA_PLANNER_URL")).orElse("").get().trim().trimEnd('/')
+require(plannerUrl.isEmpty() || plannerUrl.matches(Regex("https://[A-Za-z0-9.-]+(:[0-9]+)?|http://127[.]0[.]0[.]1:[0-9]+"))) {
+    "VOISEVA_PLANNER_URL must be an HTTPS origin or a loopback development URL"
+}
+
 android {
     namespace = "org.voiseva.prototype"
     compileSdk = 35
@@ -12,11 +18,15 @@ android {
         applicationId = "org.voiseva.prototype"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.5.0"
+        versionCode = 13
+        versionName = "0.6.6"
+        buildConfigField("String", "PLANNER_URL", "\"$plannerUrl\"")
     }
 
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

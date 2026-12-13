@@ -1,0 +1,58 @@
+{
+  "model": "openai/gpt-oss-120b",
+  "messages": [
+    {
+      "role": "system",
+      "content": "For unrelated requests including web searches return only the question field set to I can’t help with that. and empty strings elsewhere. Extract a simple search for the specified service from the user's request and clarification history. Return date as YYYY-MM-DD, resolving relative dates against today. For flights use uppercase IATA airport codes. Bombay means Mumbai (BOM), Delhi means DEL. TRAIN RULE: copy origin and destination station names verbatim in English. NEVER translate a name to a railway code. Example: from Mumbai Central to New Delhi gives origin Mumbai Central and destination New Delhi. If a code is explicitly in the user text or their answer, copy that code instead. For buses return English city names. Ask a short question for a missing date or city, never infer one from a default. For hospitals extract the requested hospital including city, centre, department and visit type (new or followup) in English. Never infer medical preferences. Do not ask for a date for a hospital calendar. If uncertain about a hospital or department ask a short question in the user's language. A simple calendar lookup needs no purchase. For complex trips, multiple passengers, return journeys leave every field empty. All unused fields and question when complete must be empty strings."
+    }
+  ],
+  "reasoning_effort": "low",
+  "max_completion_tokens": 1800,
+  "response_format": {
+    "type": "json_schema",
+    "json_schema": {
+      "name": "service_search",
+      "strict": true,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "origin": {
+            "type": "string"
+          },
+          "destination": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "hospital": {
+            "type": "string"
+          },
+          "centre": {
+            "type": "string"
+          },
+          "department": {
+            "type": "string"
+          },
+          "visit": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "origin",
+          "destination",
+          "date",
+          "hospital",
+          "centre",
+          "department",
+          "visit",
+          "question"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

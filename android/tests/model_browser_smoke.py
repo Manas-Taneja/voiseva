@@ -79,5 +79,34 @@ with sync_playwright() as playwright:
     assert evaluate(page, "click", target=payment["id"], fingerprint=fresh["fingerprint"])["state"] == "blocked"
     page.locator("form").evaluate('form => form.insertAdjacentHTML("beforeend", "<input type=password>")')
     assert evaluate(page, "inspect")["state"] == "private"
+    page.set_content("""<main>
+        <div style="display:flex">
+          <div id="start">BLR<br>Bengaluru</div>
+          <div id="end">To<br>Enter Destination</div>
+        </div>
+        <div id="departure">Mon, 14 Dec</div>
+        <section hidden>
+            <button><abbr aria-label="December 15, 2026">15</abbr> --</button>
+            <button><abbr aria-label="January 15, 2027">15</abbr> --</button>
+        </section>
+        <button>Search Flights</button>
+        <script>
+        for (const tile of document.querySelectorAll("div[id]")) {
+            tile.onclick = () => { document.querySelector("section").hidden = false; };
+        }
+        </script></main>""")
+    controls = evaluate(page, "inspect")["page"]["controls"]
+    assert [(c["label"], c.get("purpose")) for c in controls[:2]] == [
+        ("BLR Bengaluru", "Origin"), ("To Enter Destination", "Destination")]
+    route = {"origin": "BOM", "destination": "DEL", "date": "2026-12-15"}
+    first = evaluate(page, "serviceStep", route=route, last="")
+    assert first["action"] == "click" and first["target"] == controls[0]["id"]
+    simulate_action(page, "click", "Mon, 14 Dec")
+    expect(page.locator("section")).to_be_visible()
+    choices = [c["label"] for c in evaluate(page, "inspect")["page"]["controls"]]
+    assert "December 15, 2026" in choices and "January 15, 2027" in choices
+    day = evaluate(page, "serviceStep", route=route, last="Mon, 14 Dec")
+    assert day["message"] == "December 15, 2026"
+    print("PASS JavaScript-only route tiles and full calendar dates")
     browser.close()
     print("PASS flight search without a search box, stale targets, payment handoff, protected fields")

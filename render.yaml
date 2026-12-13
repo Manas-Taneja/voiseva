@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: voiseva-planner
+    runtime: node
+    plan: free
+    branch: codex/voice-first-india
+    rootDir: planner
+    buildCommand: node --test server.test.mjs
+    startCommand: node server.mjs
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: GROQ_API_KEY
+        sync: false
+      - key: VOISEVA_DAILY_LIMIT
+        value: "500"

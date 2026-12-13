@@ -71,19 +71,46 @@ test("blocks a model action pointing outside the current snapshot and reports ra
   const invented = { action: "click", target: "999", value: "", message: "Clicking." };
   let mode = "invalid-target";
   const upstream = await listen(t, createServer((_, res) => {
-    res.writeHead(mode === "rate-limit" ? 429 : 200, { "Content-Type": "application/json" });
+    res.writeHead(mode === "rate-limit" ? 429 : 200, { "Content-Type": "application/json", "Retry-After": "12" });
     res.end(JSON.stringify(mode === "truncated" ? completion(question, "length") : completion(invented)));
   }));
   const base = await listen(t, createPlannerServer({
     apiKey: "test-provider-key", fetchModel: (_, options) => fetch(upstream, options),
   }));
-  assert.equal((await post(base, request)).status, 502);
+  const { token } = await (await fetch(base + "/v1/session", { method: "POST" })).json();
+  const plan = () => post(base, request, { Authorization: "Bearer " + token });
+  assert.equal((await plan()).status, 502);
   mode = "truncated";
-  const incomplete = await post(base, request);
+  const incomplete = await plan();
   assert.equal(incomplete.status, 502);
   assert.match((await incomplete.json()).error, /complete browser action/);
   mode = "rate-limit";
-  const unavailable = await post(base, request);
-  assert.equal(unavailable.status, 502);
+  const unavailable = await plan();
+  assert.equal(unavailable.status, 429);
+  assert.equal(unavailable.headers.get("retry-after"), "12");
   assert.match((await unavailable.json()).error, /rate limit/);
+});
+
+test("anonymous sessions, service details and daily quota across sessions", async t => {
+  const route = { origin: "BOM", destination: "DEL", date: "2026-12-14",
+    hospital: "", centre: "", department: "", visit: "", question: "" };
+  const base = await listen(t, createPlannerServer({
+    apiKey: "test-provider-key", dailyLimit: 1,
+    fetchModel: async (_, options) => {
+      const body = JSON.parse(options.body);
+      assert.equal(body.response_format.json_schema.name, "service_search");
+      return Response.json(completion(route));
+    },
+  }));
+  assert.equal((await fetch(base + "/health")).status, 200);
+  assert.equal((await post(base, request)).status, 401);
+  async function session() {
+    const response = await fetch(base + "/v1/session", { method: "POST" });
+    return { Authorization: "Bearer " + (await response.json()).token };
+  }
+  const auth = await session();
+  const input = { goal: request.goal, today: request.today, service: "flight" };
+  assert.equal((await post(base, { ...input, service: "other" }, auth)).status, 400);
+  assert.deepEqual(await (await post(base, input, auth)).json(), route);
+  assert.equal((await post(base, input, await session())).status, 429);
 });

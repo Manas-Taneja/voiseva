@@ -1,17 +1,25 @@
-# Connect the Android AI planner
+# Deploy the VoiSeva planner on Render
 
-The Node relay uses [Groq Chat Completions](https://console.groq.com/docs/text-chat). Put `GROQ_API_KEY=your_key` in the Git-ignored `.env` file at the repository root. Start the relay there with Node 20.6 or later.
+1. In Render choose **New → Blueprint**, connect this GitHub repository, select branch `codex/voice-first-india` and use the root `render.yaml`. For a manual Node web service use root directory `planner`, build command `node --test server.test.mjs`, start command `node server.mjs` and health check `/health`.
+2. Set `GROQ_API_KEY` in Render. Leave `VOISEVA_RELAY_TOKEN` unset so the app can open anonymous sessions. The default Groq model is `openai/gpt-oss-120b`. To override it set `VOISEVA_MODEL` to a model supporting strict structured outputs.
+3. Open the assigned HTTPS URL with `/health` appended. Expect `{"ready":true}`. This checks the presence of the key. Run a real planner request to verify provider access.
+4. From the repository root in PowerShell, replace the example origin with the actual Render address, without a path.
 
 ```powershell
-node --env-file=.env planner/server.mjs
+cd android
+.\gradlew.bat :app:assembleDebug "-PVOISEVA_PLANNER_URL=https://YOUR-SERVICE.onrender.com"
 ```
 
-The default is `openai/gpt-oss-120b` hosted by Groq. Set `VOISEVA_MODEL` to use another Groq model with [strict structured outputs](https://console.groq.com/docs/structured-outputs), such as `openai/gpt-oss-20b`.
+Install `android/app/build/outputs/apk/debug/app-debug.apk` for testing. Use the same property for a signed release. The APK contains the public URL. Changing it requires rebuilding. Rotating the provider key only requires updating Render. Without the URL the app runs local commands only.
 
-For a USB-connected Android phone or an emulator, run `adb reverse tcp:8093 tcp:8093`. In the app, select **⋮ → AI planner → Connect** with the prefilled `http://127.0.0.1:8093`. Open a flight-search page and say “Find me a flight from Mumbai to Delhi.” Review the goal and tap **Run**. If the agent asks for a date, say or type the answer and tap **Run** again.
+## Usage and privacy
 
-For access outside USB debugging, put the loopback relay behind your HTTPS reverse proxy and set `VOISEVA_RELAY_TOKEN` to a private token on the computer running the relay. Enter the HTTPS base address and relay token in the app. The relay token stays in app memory for the session. The provider key belongs only on the relay.
+Anonymous sessions expire after 15 minutes and allow 40 calls. Anyone can obtain another session. This does not verify the APK or identify a person. The default global limit is 500 upstream attempts per UTC day **per running instance**. Set `VOISEVA_DAILY_LIMIT` to a positive integer. Counters reset on restart or redeployment. Use provider-side limits and persistent shared quotas before distributing widely. A browser task may take multiple calls.
 
-The [contract](contract.md) describes the request and response. The app sends the goal, a bounded snapshot of visible page text and controls, and recent actions. The model returns a proposed action; the app checks the current page and executes allowed actions. Use the website directly to authenticate, pay, or make a final booking.
+Online assistance can send a goal, visible page text, controls and recent actions via Render to Groq. Avoid sensitive data. Authenticate, pay and confirm bookings directly on the website. See the [API contract](contract.md).
 
-Run `node --test planner/server.test.mjs` to verify relay behavior with a simulated model provider. The saved Postman collection in this directory exercises the relay contract.
+## Local testing
+
+With Node 22, put `GROQ_API_KEY` in the ignored root `.env`. From the repository root run `node --env-file=.env planner/server.mjs`. Without `PORT` the server listens on loopback port 8093. For USB debugging use `adb reverse tcp:8093 tcp:8093` and build with `-PVOISEVA_PLANNER_URL=http://127.0.0.1:8093`.
+
+Run `node --test planner/server.test.mjs` for simulated model tests. For the Postman collection use the session token as `relayToken`. A private server may instead set `VOISEVA_RELAY_TOKEN` for fixed-token clients, disabling Android sessions.

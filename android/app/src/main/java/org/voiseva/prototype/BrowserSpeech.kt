@@ -9,7 +9,7 @@ import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 
 internal class BrowserSpeech(private val context: Context) {
-    private data class Request(val text: String, val onError: (String) -> Unit)
+    private data class Request(val text: String, val onDone: () -> Unit, val onError: (String) -> Unit)
     private data class Playback(val id: String, val request: Request, var started: Boolean = false)
 
     private val main = Handler(Looper.getMainLooper())
@@ -20,10 +20,10 @@ internal class BrowserSpeech(private val context: Context) {
     private var pending: Request? = null
     private var playback: Playback? = null
 
-    fun speak(text: String, onError: (String) -> Unit) {
+    fun speak(text: String, onDone: () -> Unit = {}, onError: (String) -> Unit) {
         if (text.isBlank()) return
         stop()
-        pending = Request(text.take(TextToSpeech.getMaxSpeechInputLength()), onError)
+        pending = Request(text.take(TextToSpeech.getMaxSpeechInputLength()), onDone, onError)
         when {
             ready -> playPending()
             engine == null -> initialize()
@@ -107,6 +107,7 @@ internal class BrowserSpeech(private val context: Context) {
     private fun finish(id: String, error: Int? = null) {
         val current = playback?.takeIf { it.id == id } ?: return
         playback = null
+        if (error == null) current.request.onDone()
         if (error != null) current.request.onError(when (error) {
             TextToSpeech.ERROR_NOT_INSTALLED_YET -> "This speech voice is still downloading in Android’s text-to-speech settings."
             TextToSpeech.ERROR_OUTPUT -> "Android couldn’t play the speech. Check the media volume or audio output."
