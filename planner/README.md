@@ -1,4 +1,14 @@
-# Deploy the VoiSeva planner on Render
+# VoiSeva planner
+
+**Hosted:** the planner runs on `https://voiseva.vercel.app` (Vercel function `api/planner.js`, same handler as `planner/server.mjs`, the site's `GROQ_API_KEY`). Build the app with `-PVOISEVA_PLANNER_URL=https://voiseva.vercel.app`. Health: `https://voiseva.vercel.app/planner/health`.
+
+- Browser steps use `openai/gpt-oss-120b` at low reasoning (`VOISEVA_REASONING`). When Groq rate-limits it (8k tokens a minute, 200k a day on the free tier), the step goes to `openai/gpt-oss-20b`, which has its own quota. A 429 reaches the app only when both are limited.
+- gpt-oss-20b sometimes returns its JSON as a tool call (Groq 400 `tool_use_failed`); the planner recovers those arguments and validates them like any answer.
+- Sessions are signed tokens (15 minutes), so any serverless instance accepts them. The 40-call session limit and the daily limit are counted per instance.
+
+The Render setup below still works for a separate deployment.
+
+## Deploy the VoiSeva planner on Render
 
 1. In Render choose **New → Blueprint**, connect this GitHub repository, select branch `codex/voice-first-india` and use the root `render.yaml`. For a manual Node web service use root directory `planner`, build command `node --test server.test.mjs`, start command `node server.mjs` and health check `/health`.
 2. Set `GROQ_API_KEY` in Render. Leave `VOISEVA_RELAY_TOKEN` unset so the app can open anonymous sessions. The browser planner defaults to `openai/gpt-oss-120b`. Intent and detail extraction default to `openai/gpt-oss-20b`. Set `VOISEVA_MODEL` or `VOISEVA_INTENT_MODEL` to override them with models supporting strict structured outputs.

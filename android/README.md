@@ -10,7 +10,7 @@ The offline map uses simplified public-domain [Natural Earth country boundaries]
 
 ## Build and run
 
-Open this directory in Android Studio with JDK 17 or later, Android SDK 35, and Android SDK Build Tools 35.0.0. Run the `app` configuration on an API 26+ emulator or phone with an up-to-date Android System WebView. The build bundles the repo’s `site/` directory as the ORS demo.
+Open this directory in Android Studio with JDK 17 or later, Android SDK 35, and Android SDK Build Tools 35.0.0. Run the `app` configuration on an API 26+ emulator or phone with an up-to-date Android System WebView. The build bundles the repo’s `ors-replica/site/` directory as the ORS demo. For the hosted planner add `-PVOISEVA_PLANNER_URL=https://voiseva.vercel.app`.
 
 From this directory, build a debug APK with `.\gradlew.bat :app:assembleDebug` on Windows or `sh ./gradlew :app:assembleDebug` on macOS or Linux. The APK is at `app/build/outputs/apk/debug/app-debug.apk`.
 

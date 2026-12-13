@@ -58,7 +58,7 @@ abstract class PackageOrsReplica : DefaultTask() {
 }
 
 val packageOrsReplica by tasks.registering(PackageOrsReplica::class) {
-    replica.set(rootProject.layout.projectDirectory.dir("../site"))
+    replica.set(rootProject.layout.projectDirectory.dir("../ors-replica/site"))
     assets.set(layout.buildDirectory.dir("generated/orsAssets"))
 }
 
