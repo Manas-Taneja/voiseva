@@ -1,0 +1,8 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>voiseva · Microphone</title>
+<style>
+body{background:#fffcf8;color:#302223;font:14px/1.4 system-ui;margin:16px}header{display:flex;align-items:center;justify-content:space-between}img{width:100px}button{background:#302223;color:white;border:none;border-radius:10px;font:inherit;cursor:pointer;padding:7px 12px}p{margin:10px 0}#state{font-size:17px;font-weight:600}#state:before{content:"";display:inline-block;width:10px;height:10px;border-radius:100%;background:#a49388;margin-right:8px}.active:before{background:#ff702e!important;box-shadow:0 0 0 4px #ffe2d4}small{color:#705950}meter{display:block;width:100%;height:12px;margin:5px 0}meter[hidden],button[hidden]{display:none}#retry{float:right;font-size:12px;background:#ff702e;color:#302223;margin-left:8px}</style>
+<header><img src="icons/wordmark.png" alt="voiseva"><button id="close">Stop voice</button></header>
+<p id="state" role="status">Waiting for ORS…</p>
+<meter id="level" min="0" max="1" value="0" aria-label="Microphone level" hidden></meter><button id="retry" hidden>Try again</button>
+<small>Keep this window open for voice replies. Audio goes to the speech service when you speak.</small>
+<script src="microphone.js"></script></html>

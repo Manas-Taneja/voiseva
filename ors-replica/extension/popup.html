@@ -1,0 +1,19 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+  body { width: 280px; margin: 0; padding: 14px; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #2c2122; background: #f5ece2; }
+  h1 { font-size: 16px; margin: 0 0 4px; color: #97390e; }
+  p { margin: 0 0 10px; color: #5b564c; }
+  input { accent-color: #a43d0f; }
+  label { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
+  .status { margin-top: 10px; font-size: 13px; }
+  a { display: block; text-align: center; padding: 9px; color: #2c2122; background: #fe6b26; font-weight: 650; border-radius: 10px; text-decoration: none; }
+</style></head>
+<body>
+  <h1><img src="icons/wordmark.png" width="139" height="39" alt="voiseva"></h1>
+  <p>Open the ORS appointment page and choose <b>Bolna shuru karein</b> or <b>Likhkar shuru karein</b>.</p>
+  <label><input type="radio" name="backend" value="https://voiseva.vercel.app"> VoiSeva server (default)</label>
+  <label><input type="radio" name="backend" value="http://localhost:8091"> This computer (localhost:8091)</label>
+  <div class="status" id="status">Checking…</div>
+  <p style="margin-top:10px"><a href="https://ors.gov.in/orsportal/selectAppointment" target="_blank">Open ORS appointments</a></p>
+  <script src="popup.js"></script>
+</body></html>

@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "VoiSeva: book OPD appointments by voice",
+  "short_name": "VoiSeva",
+  "version": "0.2.8",
+  "description": "Speak in Hindi to book a hospital OPD appointment on the ORS portal. VoiSeva asks one question at a time and fills the page for you.",
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": { "default_title": "VoiSeva", "default_popup": "popup.html", "default_icon": { "16": "icons/16.png", "48": "icons/48.png" } },
+  "background": { "service_worker": "background.js" },
+  "permissions": ["storage"],
+  "host_permissions": ["https://photon.komoot.io/*", "https://voiseva.vercel.app/*", "http://localhost:8091/*"],
+  "web_accessible_resources": [{
+    "resources": ["icons/wordmark.png"],
+    "matches": ["https://ors.gov.in/*", "http://localhost/*", "http://127.0.0.1/*"]
+  }],
+  "content_scripts": [{
+    "matches": ["https://ors.gov.in/orsportal/*", "http://localhost:8092/*", "http://127.0.0.1:8092/*"],
+    "js": ["decision.js", "ors-adapter.js", "ors-rules.js", "nearby.js", "content.js"],
+    "run_at": "document_idle"
+  }]
+}

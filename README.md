@@ -6,6 +6,12 @@ Built for Build for Bharat (Wispr Flow × Scaler) under the **Public infrastruct
 
 **Live demo:** [voiseva.vercel.app](https://voiseva.vercel.app) (Chrome, with mic access) · **Test results:** [docs/metrics.html](docs/metrics.html) · **Pitch deck:** [docs/VoiSeva-pitch-deck.pdf](docs/VoiSeva-pitch-deck.pdf)
 
+## Chrome extension and ORS replica
+
+[Try the extension and local replica](ors-replica/README.md) · [Extension source](ors-replica/extension/) · [Replica source](ors-replica/site/)
+
+The extension guides users through the live ORS appointment portal. The local replica lets you test with sample data without creating an appointment.
+
 ## What the demo shows
 
 Online public-service forms can be difficult to complete if you are more comfortable speaking than typing, or if the form is in an unfamiliar language. VoiSeva asks for one detail at a time, reads back answers so you can correct them, and shows the completed form before you confirm. You can switch to typing or tapping during the booking.

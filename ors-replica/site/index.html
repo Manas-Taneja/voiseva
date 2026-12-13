@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ORS Patient Portal (demo replica)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="demo-banner" role="note">
+    Demo replica of the ORS appointment flow, made for the VoiSeva hackathon demo. This is not ors.gov.in: nothing is booked and no data leaves this computer.
+  </div>
+
+  <header>
+    <div class="topbar">
+      <span class="plus">+</span>
+      <span class="medical">MEDICAL CARE</span>
+      <h6 class="logo">A DIGITAL INDIA INITIATIVE</h6>
+      <ul class="toplinks">
+        <li>☎ 0120-4925510 |</li>
+        <li><a href="#">Feedback |</a></li>
+        <li><a href="#">Contact |</a></li>
+        <li><a href="#">Whats New |</a></li>
+        <li><a href="#">List of Nodal Officers |</a></li>
+        <li><a href="#">English ▾</a></li>
+      </ul>
+    </div>
+    <div class="navbar">
+      <a class="brand" href="#" data-action="restart">
+        <span class="brand-mark">o<b>rs</b></span>
+        <span class="brand-name">Online Registration System</span>
+      </a>
+      <nav>
+        <a href="#" data-action="restart" aria-label="Home">⌂</a>
+        <a href="#">▦ Dashboard</a>
+        <a href="#">Create ABHA(Health ID)</a>
+        <a href="#" class="login-btn" data-action="login">⇥ Register/Login</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="mat-card intro">
+      <h3>Need an appointment?</h3>
+      <h4>Follow the simple steps below and get your appointment fixed online!</h4>
+      <ul class="steps" id="steps"></ul>
+    </section>
+
+    <section class="mat-card panel" id="panel" aria-live="polite"></section>
+  </main>
+
+  <footer>
+    <div class="footer-links">
+      <a class="footer-link" href="#">Privacy Policy</a> |
+      <a class="footer-link" href="#">Terms and Conditions</a> |
+      <a class="footer-link" href="#">Refund and Cancellation</a> |
+      <a class="footer-link" href="#">About Us</a> |
+      <a class="footer-link" href="#">Site Map</a> |
+      <a class="footer-link" href="#">FAQs</a>
+    </div>
+    <p>Demo replica for VoiSeva (Build for Bharat). Hospital and department lists copied from ors.gov.in on 5 Dec 2026.</p>
+    <p>Screens after Register/Login are approximations.</p>
+  </footer>
+
+  <div class="dialog-backdrop" id="dialog" hidden>
+    <div class="dialog" role="dialog" aria-modal="true">
+      <div class="dialog-icon">i</div>
+      <div class="dialog-text" id="dialog-text"></div>
+      <button class="btn-ok" id="dialog-ok">OK</button>
+    </div>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
