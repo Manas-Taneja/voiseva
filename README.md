@@ -1,12 +1,25 @@
 # VoiSeva
 
-VoiSeva lets people speak their way through a public-service form. Each form is one file in [`forms/`](forms/README.md); the demo includes a mock outpatient (OPD) appointment at a government hospital and a new ration card application.
+VoiSeva helps people fill public-service forms by speaking. In the ORS appointment demo, you can name a neighbourhood, choose a nearby hospital by number and ask which dates are open. You can switch to typing at any step.
+
+**[Try the live demo](https://voiseva.vercel.app/)** · [Chrome extension](ors-replica/README.md) · [Test results](docs/metrics.html) · [Pitch deck](docs/VoiSeva-pitch-deck.pdf)
+
+[![VoiSeva’s ORS demo with the state selector on the left and voice and typing controls on the right](docs/images/ors-demo.png)](https://voiseva.vercel.app/)
+
+## Try a hospital search
+
+Open the demo and choose **Bolna shuru karein** to speak or **Likhkar shuru karein** to type. Start with **“Delhi”**, then try these two replies.
+
+| “Near Malviya Nagar” | “The first one” |
+| --- | --- |
+| ![Three listed hospitals ranked by straight-line distance from Malviya Nagar](docs/images/hospitals.png) | ![The assistant keeps the selected hospital and search area and asks whether this is a first visit](docs/images/selected.png) |
+| VoiSeva matches nearby hospitals to the portal list. Distances are straight-line estimates. | The assistant selects the first result, shows a map link and continues to the next question. |
+
+At the calendar, ask **“कौन से कौन से दिन हैं?”** to hear the available dates before choosing one.
+
+The hosted demo works without an extension. Use fictional details and demo OTP `123456`. It sends no SMS and creates no real appointments.
 
 Built for Build for Bharat (Wispr Flow × Scaler) under the **Public infrastructure and civic services** theme.
-
-**Live demo:** [voiseva.vercel.app](https://voiseva.vercel.app) (Chrome, with mic access) · **Test results:** [docs/metrics.html](docs/metrics.html) · **Pitch deck:** [docs/VoiSeva-pitch-deck.pdf](docs/VoiSeva-pitch-deck.pdf)
-
-The [hosted ORS replica](https://voiseva.vercel.app/) includes the assistant without an extension install. Use fictional details. The [original forms demo](https://voiseva.vercel.app/forms-demo/) includes the ration card flow. Run `node build-demo.mjs` to generate the hosted assets in `dist/`. Vercel serves the API functions from `api/`.
 
 ## Chrome extension and ORS replica
 
@@ -19,6 +32,10 @@ The extension guides users through the live ORS appointment portal. The local re
 Online public-service forms can be difficult to complete if you are more comfortable speaking than typing, or if the form is in an unfamiliar language. VoiSeva asks for one detail at a time, reads back answers so you can correct them, and shows the completed form before you confirm. You can switch to typing or tapping during the booking.
 
 The assistant supports Hindi, Hinglish, English, Tamil, Telugu, Bengali, Marathi, and Malayalam. Voice availability varies by browser and language.
+
+## Hosted demo
+
+Run `node build-demo.mjs` to generate the hosted assets in `dist/`. Vercel serves the API functions from `api/`. The [standalone forms demo](https://voiseva.vercel.app/forms-demo/) includes the ration card application.
 
 ## Run with Docker
 
