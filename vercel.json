@@ -3,5 +3,20 @@
   "framework": null,
   "buildCommand": "node build-demo.mjs",
   "installCommand": "npm ci",
-  "outputDirectory": "dist"
+  "outputDirectory": "dist",
+  "rewrites": [
+    {
+      "source": "/v1/:route(session|plan)",
+      "destination": "/api/planner?route=:route"
+    },
+    {
+      "source": "/planner/health",
+      "destination": "/api/planner?route=health"
+    }
+  ],
+  "functions": {
+    "api/planner.js": {
+      "includeFiles": "planner/service-request.json"
+    }
+  }
 }

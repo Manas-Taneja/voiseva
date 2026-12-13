@@ -143,7 +143,7 @@ test("backup replaces a rejected credential and respects upstream cooldown", asy
   const base = await listen(t, createPlannerServer({
     apiKey: "primary", backupApiKey: "backup", token: "relay",
     fetchModel: async (_, options) => {
-      seen.push(options.headers.Authorization);
+      seen.push(options.headers.Authorization + " " + JSON.parse(options.body).model);
       if (seen.length === 1) return new Response(null, { status: 401 });
       if (seen.length === 2) return Response.json(completion(question));
       return new Response(null, { status: 429, headers: { "Retry-After": "60" } });
@@ -153,7 +153,9 @@ test("backup replaces a rejected credential and respects upstream cooldown", asy
   assert.equal((await plan()).status, 200);
   assert.equal((await plan()).status, 429);
   assert.equal((await plan()).status, 429);
-  assert.deepEqual(seen, ["Bearer primary", "Bearer backup", "Bearer backup"]);
+  // The second step is rate-limited on the large model, then on the small one; the third waits for the cooldown.
+  assert.deepEqual(seen, ["Bearer primary openai/gpt-oss-120b", "Bearer backup openai/gpt-oss-120b",
+    "Bearer backup openai/gpt-oss-120b", "Bearer backup openai/gpt-oss-20b"]);
 });
 
 test("a rate-limited primary never invokes the backup", async t => {
@@ -161,12 +163,55 @@ test("a rate-limited primary never invokes the backup", async t => {
   const base = await listen(t, createPlannerServer({
     apiKey: "primary", backupApiKey: "backup", token: "relay",
     fetchModel: async (_, options) => {
-      seen.push(options.headers.Authorization);
+      seen.push(options.headers.Authorization + " " + JSON.parse(options.body).model);
       return new Response(null, { status: 429, headers: { "Retry-After": "60" } });
     },
   }));
   const plan = () => post(base, request, { Authorization: "Bearer relay" });
   assert.equal((await plan()).status, 429);
   assert.equal((await plan()).status, 429);
-  assert.deepEqual(seen, ["Bearer primary"]);
+  assert.deepEqual(seen, ["Bearer primary openai/gpt-oss-120b", "Bearer primary openai/gpt-oss-20b"]);
+});
+
+test("a browser step rate-limited on the large model is answered by the small model at low reasoning", async t => {
+  const seen = [];
+  const base = await listen(t, createPlannerServer({
+    apiKey: "primary", token: "relay",
+    fetchModel: async (_, options) => {
+      const body = JSON.parse(options.body);
+      seen.push(`${body.model} ${body.reasoning_effort}`);
+      if (body.model === "openai/gpt-oss-120b") return new Response(null, { status: 429, headers: { "Retry-After": "26" } });
+      return Response.json(completion(question));
+    },
+  }));
+  const plan = () => post(base, request, { Authorization: "Bearer relay" });
+  assert.deepEqual(await (await plan()).json(), question);
+  assert.deepEqual(await (await plan()).json(), question);
+  // While the large model cools down, steps go straight to the small one.
+  assert.deepEqual(seen, ["openai/gpt-oss-120b low", "openai/gpt-oss-20b low", "openai/gpt-oss-20b low"]);
+});
+
+test("signed sessions work on another instance with the same key and reject tampering", async t => {
+  const fetchModel = async () => Response.json(completion(question));
+  const first = await listen(t, createPlannerServer({ apiKey: "shared", fetchModel }));
+  const second = await listen(t, createPlannerServer({ apiKey: "shared", fetchModel }));
+  const other = await listen(t, createPlannerServer({ apiKey: "different", fetchModel }));
+  const { token } = await (await fetch(first + "/v1/session", { method: "POST" })).json();
+  assert.equal((await post(second, request, { Authorization: "Bearer " + token })).status, 200);
+  assert.equal((await post(other, request, { Authorization: "Bearer " + token })).status, 401);
+  const forged = token.replace(/^\d+/, String(Date.now() + 86_400_000));
+  assert.equal((await post(second, request, { Authorization: "Bearer " + forged })).status, 401);
+});
+
+test("a small-model answer wrapped as a tool call is recovered and still validated", async t => {
+  let generation = { name: "browser_action", arguments: { action: "click", target: "2", value: "", message: "Opening To." } };
+  const base = await listen(t, createPlannerServer({
+    apiKey: "primary", token: "relay",
+    fetchModel: async () => Response.json({ error: { code: "tool_use_failed", message: "Tool choice is none, but model called a tool",
+      failed_generation: JSON.stringify(generation) } }, { status: 400 }),
+  }));
+  const plan = () => post(base, request, { Authorization: "Bearer relay" });
+  assert.deepEqual(await (await plan()).json(), generation.arguments);
+  generation = { name: "browser_action", arguments: { ...generation.arguments, target: "999" } };
+  assert.equal((await plan()).status, 502);
 });

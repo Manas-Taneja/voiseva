@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { pathToFileURL } from "node:url";
 
 import { readFileSync } from "node:fs";
@@ -59,6 +59,11 @@ function authorized(given, token) {
 }
 
 async function readRequest(req) {
+  // Vercel parses JSON bodies itself; a plain Node server leaves the stream for us.
+  if (req.body !== undefined) {
+    const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body;
+    return JSON.stringify(body ?? null).length > 96_000 ? null : body;
+  }
   const chunks = [];
   let bytes = 0;
   for await (const chunk of req) {
@@ -78,9 +83,32 @@ function validatePlan(plan, controls) {
 
 export function createPlannerServer({
   apiKey, backupApiKey, token, model = defaultModel,
-  intentModel = "openai/gpt-oss-20b", fetchModel = fetch, dailyLimit = 500,
+  intentModel = "openai/gpt-oss-20b", fetchModel = fetch, dailyLimit = 500, sessionSecret,
+  reasoning = "low",
+}) {
+  return createServer(createPlannerHandler({ apiKey, backupApiKey, token, model, intentModel, fetchModel, dailyLimit, sessionSecret, reasoning }));
+}
+
+// One request handler for the local server and for the Vercel function (api/planner.js).
+// Sessions are signed tokens, so any serverless instance can check them; the per-session
+// call count and the daily limit are counted per running instance.
+export function createPlannerHandler({
+  apiKey, backupApiKey, token, model = defaultModel,
+  intentModel = "openai/gpt-oss-20b", fetchModel = fetch, dailyLimit = 500, sessionSecret,
+  reasoning = "low",
 }) {
   if (!Number.isSafeInteger(dailyLimit) || dailyLimit < 1) throw new Error("Invalid daily limit");
+  const secret = sessionSecret || ((apiKey || backupApiKey)
+    ? createHmac("sha256", "voiseva-planner-session").update(apiKey || backupApiKey).digest()
+    : randomBytes(32));
+  const sign = expires => createHmac("sha256", secret).update(String(expires)).digest("base64url");
+  const issue = expires => `${expires}.${sign(expires)}`;
+  const verify = header => {
+    const match = /^Bearer (\d{13})\.([A-Za-z0-9_-]{43})$/.exec(header || "");
+    if (!match || Number(match[1]) <= Date.now()) return null;
+    const expected = Buffer.from(sign(match[1])), given = Buffer.from(match[2]);
+    return expected.length === given.length && timingSafeEqual(expected, given) ? Number(match[1]) : null;
+  };
   const sessions = new Map();
   let day, calls;
   let activeKey = apiKey || backupApiKey;
@@ -89,27 +117,31 @@ export function createPlannerServer({
     res.setHeader("Retry-After", Math.max(1, Math.ceil(seconds)));
     return answer(res, 429, { error: "Planner usage limit reached. Try again later." });
   }
-  return createServer(async (req, res) => {
-    if (req.method === "GET" && req.url === "/health") {
+  return async (req, res) => {
+    // On Vercel the rewrite passes the route as ?route=; locally it is the URL path.
+    const route = req.query?.route;
+    const path = route ? (route === "health" ? "/health" : "/v1/" + route) : new URL(req.url, "http://planner").pathname;
+    if (req.method === "GET" && path === "/health") {
       return answer(res, activeKey ? 200 : 503, { ready: Boolean(activeKey) });
     }
-    if (req.method !== "POST" || !["/v1/session", "/v1/plan"].includes(req.url)) {
+    if (req.method !== "POST" || !["/v1/session", "/v1/plan"].includes(path)) {
       return answer(res, 404, { error: "Endpoint not found." });
     }
     const now = Date.now();
     if (req.headers.origin) return answer(res, 401, { error: "Origin not allowed." });
-    if (req.url === "/v1/session" && !token) {
+    if (path === "/v1/session" && !token) {
       for (const [key, session] of sessions) {
         if (session.expires <= now) sessions.delete(key);
       }
-      if (sessions.size >= 2000) return limited(res, 60);
-      const id = randomBytes(32).toString("base64url");
-      sessions.set("Bearer " + id, { expires: now + 900_000, remaining: 40 });
-      return answer(res, 200, { token: id });
+      return answer(res, 200, { token: issue(now + 900_000) });
     }
-    const session = sessions.get(req.headers.authorization);
-    if (req.url !== "/v1/plan" || (token ? !authorized(req.headers.authorization, token)
-        : !session || session.expires <= now)) {
+    const expires = token ? null : verify(req.headers.authorization);
+    let session = null;
+    if (expires) {
+      session = sessions.get(req.headers.authorization) || { expires, remaining: 40 };
+      if (sessions.size < 5000) sessions.set(req.headers.authorization, session);
+    }
+    if (path !== "/v1/plan" || (token ? !authorized(req.headers.authorization, token) : !session)) {
       return answer(res, 401, { error: "Session unavailable." });
     }
     if (session?.remaining === 0) return limited(res, (session.expires - now) / 1000);
@@ -126,13 +158,16 @@ export function createPlannerServer({
       return answer(res, 400, { error: "A valid goal, page snapshot, and action history are required." });
     }
     if (!activeKey) return answer(res, 503, { error: "Set GROQ_API_KEY on the computer running the planner relay." });
-    const requestModel = service ? intentModel : model;
-    const coolingDown = () => Math.ceil(((cooldowns.get(requestModel) || 0) - Date.now()) / 1000);
+    // Browser steps use the large model; when Groq rate-limits it (per minute or per day),
+    // the step goes to the small model, which has its own quota.
+    const models = service ? [intentModel] : [...new Set([model, intentModel])];
+    const ready = () => models.find(m => (cooldowns.get(m) || 0) <= Date.now());
+    const coolingDown = () => Math.ceil((Math.min(...models.map(m => cooldowns.get(m) || 0)) - Date.now()) / 1000);
     const rateLimited = seconds => {
       res.setHeader("Retry-After", seconds);
       return answer(res, 429, { error: "Groq’s rate limit was reached. Try again shortly." });
     };
-    if (coolingDown() > 0) return rateLimited(coolingDown());
+    if (!ready()) return rateLimited(coolingDown());
     try {
       const currentDay = Math.floor(now / 86400000);
       if (currentDay !== day) {
@@ -142,20 +177,23 @@ export function createPlannerServer({
       if (calls >= dailyLimit) return limited(res, 86400 - (now % 86400000) / 1000);
       calls++;
       if (session) session.remaining--;
-      const request = {
-        model: requestModel,
-        messages: [
-          home ? homePrompt : service ? serviceTemplate.messages[0] : { role: "system", content: instructions },
-          { role: "user", content: JSON.stringify(input) },
-        ],
-        max_completion_tokens: service ? serviceTemplate.max_completion_tokens : 4096,
-        response_format: home ? homeFormat : service ? serviceTemplate.response_format : {
-          type: "json_schema",
-          json_schema: { name: "browser_action", strict: true, schema },
-        },
+      const build = requestModel => {
+        const request = {
+          model: requestModel,
+          messages: [
+            home ? homePrompt : service ? serviceTemplate.messages[0] : { role: "system", content: instructions },
+            { role: "user", content: JSON.stringify(input) },
+          ],
+          max_completion_tokens: service ? serviceTemplate.max_completion_tokens : 4096,
+          response_format: home ? homeFormat : service ? serviceTemplate.response_format : {
+            type: "json_schema",
+            json_schema: { name: "browser_action", strict: true, schema },
+          },
+        };
+        if (requestModel === "openai/gpt-oss-20b" || requestModel === defaultModel) request.reasoning_effort = service ? "low" : reasoning;
+        return request;
       };
-      if (requestModel === "openai/gpt-oss-20b" || requestModel === defaultModel) request.reasoning_effort = service ? "low" : "medium";
-      const complete = (key, signal) => fetchModel("https://api.groq.com/openai/v1/chat/completions", {
+      const complete = (request, key, signal) => fetchModel("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
         headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
         body: JSON.stringify(request),
@@ -163,33 +201,51 @@ export function createPlannerServer({
         redirect: "error",
       });
       const signal = AbortSignal.timeout(25_000);
-      const key = activeKey;
-      let response = await complete(key, signal);
-      if (response.status === 401 && backupApiKey && key !== backupApiKey) {
+      let response;
+      for (let requestModel = ready(); requestModel; requestModel = ready()) {
+        const request = build(requestModel);
+        const key = activeKey;
+        response = await complete(request, key, signal);
+        if (response.status === 401 && backupApiKey && key !== backupApiKey) {
+          await response.body?.cancel();
+          if (calls >= dailyLimit) return limited(res, 86400 - (Date.now() % 86400000) / 1000);
+          calls++;
+          response = await complete(request, backupApiKey, signal);
+          if (response.ok) activeKey = backupApiKey;
+        }
+        if (response.status !== 429) break;
         await response.body?.cancel();
-        if (coolingDown() > 0) return rateLimited(coolingDown());
+        const wait = Number(response.headers.get("retry-after"));
+        const seconds = Number.isFinite(wait) && wait > 0 ? Math.ceil(wait) : 30;
+        cooldowns.set(requestModel, Math.max(Date.now() + seconds * 1000, cooldowns.get(requestModel) || 0));
+        if (!ready()) return rateLimited(coolingDown());
         if (calls >= dailyLimit) return limited(res, 86400 - (Date.now() % 86400000) / 1000);
         calls++;
-        response = await complete(backupApiKey, signal);
-        if (response.ok) activeKey = backupApiKey;
       }
-      if (!response.ok) {
-        if (response.status === 429) {
-          const wait = Number(response.headers.get("retry-after"));
-          const seconds = Number.isFinite(wait) && wait > 0 ? Math.ceil(wait) : 30;
-          const until = Math.max(Date.now() + seconds * 1000, cooldowns.get(requestModel) || 0);
-          cooldowns.set(requestModel, until);
-          return rateLimited(coolingDown());
+      // gpt-oss-20b sometimes wraps its JSON answer as a tool call; Groq then returns 400 tool_use_failed
+      // with the generation attached. Its arguments are the answer, and are validated like any other.
+      let content, finish;
+      if (response.status === 400) {
+        const failure = await response.json().catch(() => null);
+        let generation = null;
+        try { generation = JSON.parse(failure?.error?.failed_generation); } catch {}
+        if (failure?.error?.code === "tool_use_failed" && generation?.arguments && typeof generation.arguments === "object") {
+          content = JSON.stringify(generation.arguments);
+          finish = "stop";
         }
+      }
+      if (content === undefined && !response.ok) {
         const message = response.status === 401 || response.status === 403 ? "Groq didn’t accept the relay’s API key."
           : response.status === 400 || response.status === 404 ? "Groq rejected the request. Check that VOISEVA_MODEL is available and supports strict structured outputs."
           : "Groq could not complete the request.";
         return answer(res, 502, { error: message });
       }
-      const body = await response.json();
-      const choice = body.choices?.[0];
-      const content = choice?.message?.content;
-      if (choice?.finish_reason !== "stop" || typeof content !== "string" || !content.trim()) {
+      if (content === undefined) {
+        const choice = (await response.json()).choices?.[0];
+        content = choice?.message?.content;
+        finish = choice?.finish_reason;
+      }
+      if (finish !== "stop" || typeof content !== "string" || !content.trim()) {
         return answer(res, 502, { error: "The model didn’t return a complete browser action." });
       }
       const plan = JSON.parse(content);
@@ -212,7 +268,7 @@ export function createPlannerServer({
     } catch {
       return answer(res, 502, { error: "The model relay could not get a valid response. Try again." });
     }
-  });
+  };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -222,6 +278,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   createPlannerServer({
     apiKey: GROQ_API_KEY, backupApiKey: process.env.GROQ_API_KEY_BACKUP,
     intentModel: process.env.VOISEVA_INTENT_MODEL, token: VOISEVA_RELAY_TOKEN, model: VOISEVA_MODEL,
-    dailyLimit: Number(process.env.VOISEVA_DAILY_LIMIT || 500),
+    dailyLimit: Number(process.env.VOISEVA_DAILY_LIMIT || 500), reasoning: process.env.VOISEVA_REASONING || "low",
   }).listen(port, host, () => console.log(`VoiSeva planner listening on ${host}:${port}`));
 }
