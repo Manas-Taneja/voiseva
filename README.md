@@ -6,6 +6,8 @@ Built for Build for Bharat (Wispr Flow × Scaler) under the **Public infrastruct
 
 **Live demo:** [voiseva.vercel.app](https://voiseva.vercel.app) (Chrome, with mic access) · **Test results:** [docs/metrics.html](docs/metrics.html) · **Pitch deck:** [docs/VoiSeva-pitch-deck.pdf](docs/VoiSeva-pitch-deck.pdf)
 
+The [hosted ORS replica](https://voiseva.vercel.app/) includes the assistant without an extension install. Use fictional details. The [original forms demo](https://voiseva.vercel.app/forms-demo/) includes the ration card flow. Run `node build-demo.mjs` to generate the hosted assets in `dist/`. Vercel serves the API functions from `api/`.
+
 ## Chrome extension and ORS replica
 
 [Try the extension and local replica](ors-replica/README.md) · [Extension source](ors-replica/extension/) · [Replica source](ors-replica/site/)

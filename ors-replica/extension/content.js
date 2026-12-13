@@ -14,7 +14,7 @@
   const root = host.attachShadow({ mode: "open" });
   const icon = (body,size=20) => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
   const microphone = icon('<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-3 0h6"/>',26);
-  const wave = `<span class="wave" aria-hidden="true">${[3,6,11,6,16,26,12,20,8,16,33,43,26,13,23,10].map((h,i)=>`<i style="height:${h}px;opacity:${.25+i/22}"></i>`).join("")}</span>`;
+  const wave = `<span class="wave" aria-hidden="true">${[3,6,11,6,16,26,12,20,8,16,33,43,26,13,23,10].map((h,i)=>`<i style="--bar:${i};height:${h}px;opacity:${.25+i/22}"></i>`).join("")}</span>`;
   root.innerHTML = `<style>
     :host { all: initial }
     * { box-sizing:border-box }
@@ -78,6 +78,25 @@
     #send { background:var(--ink); color:white }
     #send:disabled { background:var(--cream); color:#755f57; opacity:1 }
     #refresh-ors { background:var(--accent); border-radius:12px; padding:12px; margin-bottom:16px; width:100% }
+    @keyframes appear { from {opacity:0; transform:translateY(6px)} to {opacity:1; transform:translateY(0)} }
+    @keyframes sound { 0%,100% {transform:scaleY(1)} 40% {transform:scaleY(.36)} 68% {transform:scaleY(.82)} }
+    @keyframes listening { from {transform:scale(.95); opacity:.85} to {transform:scale(1.38); opacity:0} }
+    @media(prefers-reduced-motion:no-preference) {
+      .card {animation:appear 260ms ease-out}
+      .wave i {animation:sound 1.35s ease-in-out calc(var(--bar) * 55ms) 2}
+      #start:hover .wave i,#start:focus-visible .wave i {animation-iteration-count:infinite}
+      .body,#talk,.heard:not(:empty),.nearby li {animation:appear 180ms ease-out backwards}
+      .nearby li:nth-child(2) {animation-delay:45ms}
+      .nearby li:nth-child(3) {animation-delay:90ms}
+      .mic.on {position:relative}
+      .mic.on::after {content:"";position:absolute;inset:0;border:2px solid var(--accent);border-radius:inherit;pointer-events:none;animation:listening 1.25s ease-out infinite}
+      .entry,#send,.mic,.min,.nearby button {transition:background-color .16s, transform .16s, box-shadow .16s}
+      button:enabled:active {transform:scale(.97)}
+      #start:active .disc {transform:scale(.94)}
+      #send:enabled:hover svg {transform:translateY(-2px)}
+      #send svg,.min svg {transition:transform .16s}
+      .mini .min svg {transform:rotate(90deg)}
+    }
     @media(prefers-reduced-motion:reduce){.disc{transition:none}}
   </style>
   <div class="card" role="region" aria-label="voiseva">
@@ -119,9 +138,22 @@
       </div>
     </div>
   </div>`;
-  document.documentElement.appendChild(host);
+  const mount = !REAL_SITE && document.getElementById("assistant-mount");
+  if (mount) { host.style.cssText = "display:block"; mount.appendChild(host); }
+  else document.documentElement.appendChild(host);
   const $ = id => root.getElementById(id);
   const card = root.querySelector(".card");
+  const motion = matchMedia("(prefers-reduced-motion: no-preference)");
+  const question = $("q");
+  let lastQuestion = "";
+  new MutationObserver(() => {
+    const next = question.textContent;
+    if (motion.matches && next && next !== lastQuestion && question.animate) {
+      question.animate([{opacity:.35, transform:"translateY(4px)"}, {opacity:1, transform:"translateY(0)"}],
+        {duration:180, easing:"ease-out"});
+    }
+    lastQuestion = next;
+  }).observe(question, {childList:true});
   $("min").onclick = () => {
     const mini = card.classList.toggle("mini");
     $("min").title = mini ? "Expand voiseva" : "Minimise";
@@ -145,7 +177,7 @@
 
   function liveRuntime() {
     try {
-      const runtime = globalThis.chrome?.runtime;
+      const runtime = typeof chrome === "undefined" ? null : chrome.runtime;
       if (!runtime?.id) return null;
       runtime.getManifest?.();
       return runtime;

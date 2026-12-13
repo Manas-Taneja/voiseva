@@ -4,23 +4,24 @@
 <style>body{max-width:720px;margin:40px auto;padding:0 20px;font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1c1b19}h1{color:#1f6f5c}h2{font-size:18px;margin-top:28px}</style>
 </head><body>
 <h1>VoiSeva privacy policy</h1>
-<p>Last updated: 5 December 2026. Applies to the VoiSeva website (voiseva.vercel.app) and the VoiSeva Chrome extension.</p>
+<p>Last updated: 13 December 2026. Applies to the VoiSeva website (voiseva.vercel.app) and the VoiSeva Chrome extension.</p>
 
 <h2>What VoiSeva does</h2>
-<p>VoiSeva helps you fill a government form by speaking. The Chrome extension runs only on the ORS appointment pages (ors.gov.in/orsportal) and on a local demo copy of them. It asks one question at a time, listens to your answer, and fills or clicks the page for you.</p>
+<p>VoiSeva helps you fill a government form by speaking. The hosted ORS demo simulates appointments. Use fictional details and the demo OTP only. The Chrome extension runs only on the ORS appointment pages (ors.gov.in/orsportal) and on a local demo copy of them. It asks one question at a time, listens to your answer, and fills or clicks the page for you.</p>
 
 <h2>What is sent, and where</h2>
 <ul>
-  <li><b>Your voice answers</b> are recorded only while the microphone button is red. Each recording is sent to the VoiSeva server, which passes it to Deepgram to turn it into text. VoiSeva does not store the recording.</li>
+  <li><b>Your voice answers</b> are captured during voice input. Each recording is sent to the VoiSeva server, which passes it to Deepgram to turn it into text. VoiSeva does not store the recording.</li>
   <li><b>The text of your answer</b>, the question, and the options shown on the page are sent to the VoiSeva server, which asks a language model (Groq) which option you meant, or to write a name or address in English letters. VoiSeva does not store this text.</li>
   <li><b>Mobile numbers, OTPs and captcha digits</b> are read on your computer and typed into the page directly. They are never sent to the language model.</li>
-  <li><b>Settings:</b> the extension saves one setting (which VoiSeva server to use) in Chrome's storage.</li>
+  <li><b>Maps:</b> Public landmark, city and hospital names go to Photon for nearby search and campus maps. Map links open third-party sites.</li>
+  <li><b>Settings:</b> The extension saves the server choice in Chrome. If you select Remember, your city or travel preference is saved in browser storage until you remove it.</li>
 </ul>
 
 <h2>What VoiSeva does not do</h2>
 <ul>
   <li>No accounts, no tracking, no analytics, no advertising.</li>
-  <li>VoiSeva does not sell or share your data, and does not use it for anything other than filling the form you are on.</li>
+  <li>VoiSeva does not sell your data, and does not use it for anything other than filling the form you are on.</li>
   <li>The extension does not read other websites.</li>
   <li>On ors.gov.in, the extension never presses the final Confirm button: you do.</li>
 </ul>
@@ -29,5 +30,5 @@
 <p>Speech to text: Deepgram (deepgram.com). Language model: Groq (groq.com). Each processes the request to answer it, under their own privacy policies.</p>
 
 <h2>Contact</h2>
-<p>Team BCHS, Build for Bharat hackathon. Source code: <a href="https://github.com/Manas-Taneja/voiseva">github.com/Manas-Taneja/voiseva</a>.</p>
+<p>Team VoiSeva, Build for Bharat hackathon. Source code: <a href="https://github.com/Manas-Taneja/voiseva">github.com/Manas-Taneja/voiseva</a>.</p>
 </body></html>

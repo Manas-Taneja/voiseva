@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VoiSeva · ORS appointment demo</title>
+<link rel="icon" href="/voiseva-icon.png">
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/demo.css">
+</head>
+<body>
+<header>
+  <a href="/" aria-label="Restart VoiSeva demo"><img src="/voiseva.png" alt="voiseva" width="142"></a>
+  <nav><a href="/forms-demo/">Other forms</a><a href="/privacy.html">Privacy</a><a class="repo" href="https://github.com/Manas-Taneja/voiseva" target="_blank" rel="noopener noreferrer">GitHub ↗</a></nav>
+</header>
+<main>
+  <div class="title"><h1>ORS appointment demo</h1><p>Use sample details only. No real appointments or SMS. <a href="/">Start over</a></p></div>
+  <div class="workspace">
+    <aside><div id="assistant-mount"></div>
+      <section class="guide"><h2>Booking steps</h2><ul class="steps" id="steps"></ul></section>
+    </aside>
+    <section class="mat-card panel" id="panel" aria-live="polite"></section>
+  </div>
+</main>
+<div class="dialog-backdrop" id="dialog" hidden>
+  <div class="dialog" role="dialog" aria-modal="true"><div class="dialog-icon">i</div><div class="dialog-text" id="dialog-text"></div><button class="btn-ok" id="dialog-ok">OK</button></div>
+</div>
+<script src="/data.js"></script>
+<script src="/app.js"></script>
+<script src="/assistant.js"></script>
+</body></html>

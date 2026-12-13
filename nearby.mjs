@@ -202,3 +202,10 @@ export async function nearbyHospitals(body) {
   catch { return { status: "hospital_lookup_unavailable", place, hospitals: [] }; }
   return { status: "ranked", place, hospitals };
 }
+
+export async function campusFeatures(name, state) {
+  const hospital = publicPlace(name);
+  const area = publicPlace(state);
+  if (!hospital || (state && !area)) return [];
+  return geocode({ q: [hospital, area].filter(Boolean).join(" "), osm_tag: "amenity:hospital", limit: 8 });
+}
