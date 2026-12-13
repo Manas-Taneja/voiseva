@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Community workshop</title>
+  <style>
+    body { background: #f4f6f4; color: #172620; font: 16px system-ui, sans-serif; margin: 0; }
+    main { margin: 2rem auto; max-width: 34rem; padding: 0 1.25rem; }
+    form { background: white; border: 1px solid #cad6cf; border-radius: 1rem; display: grid; gap: .5rem; padding: 1.25rem; }
+    input, textarea { border: 1px solid #879b90; border-radius: .35rem; font: inherit; margin-bottom: .75rem; padding: .65rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Community workshop</h1>
+    <form>
+      <label for="attendee">Attendee name</label>
+      <input id="attendee" name="attendee" type="text">
+      <span id="email-label">Email address</span>
+      <input name="email" aria-labelledby="email-label" type="email">
+      <label>Accessibility needs
+        <textarea name="accessibility" rows="3"></textarea>
+      </label>
+    </form>
+  </main>
+</body>
+</html>

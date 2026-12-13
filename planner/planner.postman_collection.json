@@ -1,0 +1,39 @@
+{
+  "info": {
+    "name": "VoiSeva browser planner",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "relay", "value": "http://127.0.0.1:8093" },
+    { "key": "relayToken", "value": "" }
+  ],
+  "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{relayToken}}", "type": "string" }] },
+  "item": [
+    {
+      "name": "Reject incomplete planner input",
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Incomplete input returns HTTP 400', () => pm.response.to.have.status(400));",
+        "pm.test('Has an error message', () => pm.expect(pm.response.json().error).to.be.a('string'));"
+      ] }}],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{relay}}/v1/plan",
+        "body": { "mode": "raw", "raw": "{}" }
+      }
+    },
+    {
+      "name": "Request a missing travel date",
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Planner responds successfully', () => pm.response.to.have.status(200));",
+        "pm.test('Asks a question', () => { const result = pm.response.json(); pm.expect(result.action).to.equal('ask'); pm.expect(result.message).to.be.a('string'); });"
+      ] }}],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{relay}}/v1/plan",
+        "body": { "mode": "raw", "raw": "{\"goal\":\"Find me a flight from Mumbai to Delhi\",\"page\":{\"title\":\"Flight finder\",\"controls\":[{\"id\":\"1\",\"label\":\"From\",\"kind\":\"button\"},{\"id\":\"2\",\"label\":\"To\",\"kind\":\"button\"},{\"id\":\"3\",\"label\":\"Departure date\",\"kind\":\"input\"}]},\"history\":[]}" }
+      }
+    }
+  ]
+}

@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import test from "node:test";
+import { createPlannerServer } from "./server.mjs";
+
+const request = {
+  goal: "Find me a flight from Mumbai to Delhi",
+  today: "2026-12-13",
+  page: { title: "Flight finder", controls: [{ id: "1", label: "From" }, { id: "2", label: "To" }] },
+  history: [],
+};
+const question = { action: "ask", target: "", value: "", message: "What date do you want to depart?" };
+
+function completion(plan, finishReason = "stop") {
+  return { choices: [{ finish_reason: finishReason, message: { content: JSON.stringify(plan) } }] };
+}
+
+async function listen(t, server) {
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  return `http://127.0.0.1:${server.address().port}`;
+}
+
+function post(base, body, headers = {}) {
+  return fetch(`${base}/v1/plan`, {
+    method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body),
+  });
+}
+
+test("the HTTP relay sends a strict Groq chat completion and returns a clarification", async t => {
+  let seen;
+  const upstream = await listen(t, createServer(async (req, res) => {
+    const chunks = [];
+    for await (const data of req) chunks.push(data);
+    seen = { url: req.url, authorization: req.headers.authorization, body: JSON.parse(Buffer.concat(chunks)) };
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify(completion(question)));
+  }));
+  const base = await listen(t, createPlannerServer({
+    apiKey: "test-provider-key", token: "test-relay-token",
+    fetchModel: (url, options) => {
+      assert.equal(new URL(url).host, "api.groq.com");
+      return fetch(upstream + new URL(url).pathname, options);
+    },
+  }));
+  const response = await post(base, request, { Authorization: "Bearer test-relay-token" });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), question);
+  assert.equal(seen.url, "/openai/v1/chat/completions");
+  assert.equal(seen.authorization, "Bearer test-provider-key");
+  assert.equal(seen.body.model, "openai/gpt-oss-120b");
+  assert.equal(seen.body.response_format.type, "json_schema");
+  assert.equal(seen.body.response_format.json_schema.strict, true);
+  assert.deepEqual(seen.body.messages.map(message => message.role), ["system", "user"]);
+  assert.deepEqual(JSON.parse(seen.body.messages[1].content), request);
+});
+
+test("rejects unauthenticated/native-cross-origin and malformed requests", async t => {
+  const base = await listen(t, createPlannerServer({ token: "test-token" }));
+  assert.equal((await post(base, request)).status, 401);
+  assert.equal((await post(base, request, { Authorization: "Bearer test-token", Origin: "https://example.com" })).status, 401);
+  assert.equal((await post(base, {}, { Authorization: "Bearer test-token" })).status, 400);
+  const withoutKey = await post(base, request, { Authorization: "Bearer test-token" });
+  assert.equal(withoutKey.status, 503);
+  assert.match((await withoutKey.json()).error, /GROQ_API_KEY/);
+});
+
+test("blocks a model action pointing outside the current snapshot and reports rate limits", async t => {
+  const invented = { action: "click", target: "999", value: "", message: "Clicking." };
+  let mode = "invalid-target";
+  const upstream = await listen(t, createServer((_, res) => {
+    res.writeHead(mode === "rate-limit" ? 429 : 200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify(mode === "truncated" ? completion(question, "length") : completion(invented)));
+  }));
+  const base = await listen(t, createPlannerServer({
+    apiKey: "test-provider-key", fetchModel: (_, options) => fetch(upstream, options),
+  }));
+  assert.equal((await post(base, request)).status, 502);
+  mode = "truncated";
+  const incomplete = await post(base, request);
+  assert.equal(incomplete.status, 502);
+  assert.match((await incomplete.json()).error, /complete browser action/);
+  mode = "rate-limit";
+  const unavailable = await post(base, request);
+  assert.equal(unavailable.status, 502);
+  assert.match((await unavailable.json()).error, /rate limit/);
+});
