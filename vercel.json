@@ -16,7 +16,7 @@
   ],
   "functions": {
     "api/planner.js": {
-      "includeFiles": "planner/service-request.json"
+      "includeFiles": "planner/{server.mjs,service-request.json}"
     }
   }
 }
